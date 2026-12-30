@@ -221,6 +221,9 @@ int run(bool smoke) {
         ok=upgrade_check(route);
         log<<"upgrade: "<<route<<std::endl;
         if(!ok) return 25;
+        ok=companion_check(route);
+        log<<"companions: "<<route<<std::endl;
+        if(!ok) return 26;
     }
     int frame=0;
     bool captured=false;
@@ -309,7 +312,7 @@ int run(bool smoke) {
             }
             if(net.mode!=Session::Offline && IsKeyPressed(KEY_P))
                 cmd.pause=!(world.council.pause&myBit);
-            net.step(world,cmd,std::min(GetFrameTime(),.05f));
+            net.step(world,cmd,ledger&&net.mode==Session::Offline ? 0.f : std::min(GetFrameTime(),.05f));
             if(!viewed&&world.book.settled&&available&&
                world.book.bench.mounts!=resumed.bench.mounts&&!writeError){
                 writeError=!store_book(data,world.book);
@@ -376,6 +379,10 @@ int run(bool smoke) {
             }
             buyer=book.assignedBuyer;
         } else if(!menu && !smoke) {
+            if(net.mode==Session::Offline) for(int i=1;i<4;i++) if(IsKeyPressed(KEY_F1+i)) {
+                world.possess(i);
+                yaw=world.crew[0].heading;
+            }
             auto d=GetMouseDelta();
             yaw+=d.x*.003f;
             pitch=std::clamp(pitch+d.y*.0028f,-.3f,1.13f);
@@ -396,7 +403,7 @@ int run(bool smoke) {
         BeginDrawing();
         Camera3D cam=menu ? Camera3D{{-9,4.9f+.08f*sinf(t),-13},{4,2,0},{0,1,0},52,CAMERA_PERSPECTIVE} :
             follow(world,viewed,yaw,pitch);
-        painter.draw(world,cam,t,net.present);
+        painter.draw(world,cam,t,menu?int(net.present):15);
         auto label = [&](const char* text,float x,float y,float size,Color c) {
             DrawTextEx(ui,text,{x,y},size,2,c);
         };
@@ -437,6 +444,10 @@ int run(bool smoke) {
             label(task,50,63,24,RAYWHITE);
             if(net.mode!=Session::Offline) team_status(ui,world,net.present,viewed);
             if(net.mode==Session::Host) label(TextFormat("房间码  %s",net.code.c_str()),955,163,18,amber);
+            if(net.mode==Session::Offline&&!world.job.live)
+                label("F2 - F4  接管伙伴",956,53,17,amber);
+            if(net.mode!=Session::Offline&&!world.book.rescued&&!world.book.worked)
+                label("额外委托  /  搜救沉船右舷",34,148,17,amber);
             power_status(ui,world.grid);
             if(world.target(viewed)==Act::Bench) bench_ui(ui,world);
             if(!world.job.live&&world.target(viewed)==Act::Cable)

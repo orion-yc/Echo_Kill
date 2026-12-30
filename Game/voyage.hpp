@@ -7,7 +7,7 @@
 
 namespace ek {
 enum class Zone : int { Yard, Skiff, Wreck, OldCity };
-enum class Act { None, Board, Dock, Land, Collect, Deliver, Press, Crane, Cable, Lift, Call, Pump, Desk, Signal, Bench, OldPier, Search };
+enum class Act { None, Board, Dock, Land, Collect, Deliver, Press, Crane, Cable, Lift, Call, Pump, Desk, Signal, Bench, OldPier, Search, Rescue };
 struct Lift {
     float y=1.2f,goal=1.2f;
     unsigned riders=0;
@@ -87,6 +87,11 @@ struct Voyage {
     void operate(int seat,int command);
     void run_queue();
     unsigned online=1;
+    unsigned held=0;
+    std::array<float,4> stalled{};
+    void assistants(float dt);
+    void possess(int index);
+    const char* status(int worker) const;
     Council council;
     Ledger book;
     Power grid;
@@ -118,6 +123,7 @@ bool assignment_check(std::string& report);
 bool vote_check(std::string& report);
 bool lift_check(std::string& report);
 bool tow_check(std::string& report);
+bool companion_check(std::string& report);
 bool shop_check(std::string& report);
 bool bench_check(std::string& report);
 float deck(Vector3 pos);

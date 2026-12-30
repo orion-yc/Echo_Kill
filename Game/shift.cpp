@@ -91,6 +91,7 @@ bool Ledger::dawn() {
     ordered=-1;
     worked=settled=inspected=false;
     pump=verified=negotiated=false;
+    rescued=false;
     bench.sampleClaimed=false;
     return true;
 }

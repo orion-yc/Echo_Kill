@@ -25,6 +25,8 @@ void Painter::draw(const Voyage& g,Camera3D cam,float t,int mask) const {
     lift_model(g.lift);
     shop_model(g,t);
     wreck_model(g.grid);
+    if(g.online!=1&&!g.book.rescued&&!g.book.worked)
+        worker({2.75f,1.2f,-45.25f},PI,0,3,false);
     boat_model(g.boat,g.course,t);
     if(g.tow) {
         auto wake=Vector3Add(g.boat,{-3.85f*sinf(g.course),-.18f,3.85f*cosf(g.course)});

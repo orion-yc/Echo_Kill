@@ -61,6 +61,8 @@ Act Voyage::target(int seat) const {
         return Act::Crane;
     if (p.zone==Zone::Wreck && gap(p.pos,{-2,1.2f,-42.7f})<1.75f && !grid.secured && job.core==-1)
         return Act::Cable;
+    if(online!=1 && !book.rescued&&!book.worked&&p.zone==Zone::Wreck&&
+       gap(p.pos,{2.75f,1.2f,-45.25f})<1.35f) return Act::Rescue;
     return Act::None;
 }
 
@@ -70,6 +72,7 @@ std::string Voyage::action(int seat) const {
     if(target(seat)==Act::Bench) return book.worked?"收工改装":"排产一批";
     if(target(seat)==Act::OldPier) return "登上旧城";
     if(target(seat)==Act::Search) return "打捞蓝图";
+    if(target(seat)==Act::Rescue) return "救援求生员";
     if(target(seat)==Act::Desk) return "轮选委托";
     if(target(seat)==Act::Signal) return book.beacon?"关闭信号灯":"开启信号灯";
     if(target(seat)==Act::Cable && (tow||landed)) return tow?"已上拖架":"请用绞盘";
@@ -143,6 +146,10 @@ void Voyage::tick(int seat,Controls pad,float dt) {
     }
     if (pad.use) {
         switch (target(seat)) {
+        case Act::Rescue:
+            book.rescued=true;book.cash+=3;
+            book.wall=std::min(9,book.wall+1);
+            break;
         case Act::OldPier:
             p.driving=false;p.zone=Zone::OldCity;p.pos={-18,1.2f,-32.7f};
             p.heading=0;helm=-1;speed=0;boat={-18,.62f,-29.5f};course=PI; break;

@@ -47,7 +47,8 @@ void ledger_ui(Font ui,const Voyage& g,int selected,bool host) {
         bool fixed=(b.completed&(1<<i));
         DrawRectangle(x,384,247,63,{28,46,51,255});
         write(TextFormat("P%d %s %s",controller(i,g.online)+1,fixed?"已派":TextFormat("F%d",i+1),staff[i]),
-              x+10,405,16,muted);
+              x+10,391,16,muted);
+        write(g.status(i),x+12,417,15,g.stalled[i]>1?gold:muted);
         write(duties[int(b.jobs[i])],x+160,403,21,fixed?muted:ivory);
     }
     if(b.settled) {

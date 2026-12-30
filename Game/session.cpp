@@ -20,7 +20,7 @@ namespace {
 using Bytes=std::vector<unsigned char>;
 using Clock=std::chrono::steady_clock;
 constexpr unsigned signature=0x3E4b4545;
-constexpr unsigned saveVersion=5;
+constexpr unsigned saveVersion=6;
 constexpr unsigned limit=65536;
 
 // Only named fields cross the wire. No object layout, alignment or addresses.
@@ -59,6 +59,8 @@ struct Packet {
     void snapshot(Voyage& g,int& slot,unsigned& mask) {
         fields(slot,mask,g.boat,g.course,g.speed,g.helm,g.delivered,g.parcel,g.owner);
         fields(g.lift.y,g.lift.goal,g.lift.riders);
+        field(g.held);
+        for(auto& delay:g.stalled) field(delay);
         fields(g.landed,g.tow,g.rigAwarded);
         auto& grid=g.grid;
         fields(grid.feed,grid.scrap,grid.goods,grid.press,grid.crane,grid.paid,grid.secured,grid.recovered);
@@ -121,6 +123,7 @@ struct Packet {
             }
         }
         if(version>=5) fields(b.bench.debt,b.bench.explored);
+        if(version>=6) field(b.rescued);
     }
 };
 
@@ -461,6 +464,7 @@ void Session::poll(Voyage& world) {
             }
             if(world.job.core==i) world.job.core=-1;
             wire->keys[i]={};
+            world.held&=~(1u<<i);
             world.crew[i]={};
             world.council.votes[i]=0;
         }
@@ -500,6 +504,7 @@ void Session::poll(Voyage& world) {
                 wire->links[index].attach(app.s);
                 app.s=INVALID_SOCKET;
                 present|=1u<<index;
+                world.held&=~(1u<<index);
                 if(!reconnect) world.crew[index].pos.x=index==1?-1.f:index==2?1.f:2.f;
             }
         }
@@ -550,6 +555,7 @@ void Session::poll(Voyage& world) {
         link.attach(INVALID_SOCKET);
         present&=~(1u<<i);
         wire->expiry[i]=Clock::now()+std::chrono::seconds(90);
+        world.held|=1u<<i;
         world.crew[i].walking=false;
         if(world.helm==i) world.speed=0;
         notice="好友掉线，保留席位 90 秒";
@@ -565,8 +571,10 @@ void Session::step(Voyage& world,Controls local,float dt) {
     world.online=present;
     local.day=world.book.day;
     if(mode==Offline) {
+        world.held=0;
         c.apply(present,0,local,world.book);
         world.tick(0,local,dt);
+        world.assistants(dt);
         world.advance(dt);
         return;
     }
@@ -585,7 +593,7 @@ void Session::step(Voyage& world,Controls local,float dt) {
             cmd.duty=cmd.ballot=cmd.ready=cmd.pause=-1;
             cmd.machine=0;
         }
-        if(!frozen) world.advance(dt);
+        if(!frozen) {world.assistants(dt);world.advance(dt);}
     }
     wire->elapsed+=dt;
     bool send_now=wire->elapsed>=.032f || local.use||local.drop||local.ping||local.special||
