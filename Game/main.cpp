@@ -253,6 +253,14 @@ int run(bool smoke) {
         ok=destiny_check(route);
         log<<"routes: "<<route<<std::endl;
         if(!ok) return 29;
+        ok=ending_check(route);
+        log<<"endings: "<<route<<std::endl;
+        if(!ok) return 30;
+        for(int i=1;i<=4;++i) {
+            Voyage ending;
+            if(!restore_book(data/"Votes"/("ending-"+std::to_string(i)),ending.book)) return 31;
+            shots.push_back(ending);
+        }
     }
     int frame=0;
     bool captured=false;
@@ -333,7 +341,7 @@ int run(bool smoke) {
         const auto& me=world.crew[viewed];
         if(menu||world.job.live||world.job.ended) market=false;
         if(menu) routes=false;
-        if(!menu&&world.book.day>=15&&IsKeyPressed(KEY_K)) routes=!routes;
+        if(!menu&&!world.book.route&&world.book.day>=15&&IsKeyPressed(KEY_K)) routes=!routes;
         if(!menu&&!world.job.live&&!world.job.ended&&world.book.day>=8&&IsKeyPressed(KEY_Y))
             market=!market;
         const unsigned myBit=1u<<viewed;
@@ -412,8 +420,7 @@ int run(bool smoke) {
                 }
                 if(book.final_vote()&&IsKeyPressed(KEY_ENTER)&&world.council.approved(net.present)&&
                    (book.routes()&(1u<<book.assignedBuyer))) {
-                    book.route=book.assignedBuyer+1;
-                    world.council={};ledger=false;
+                    if(world.elect()) ledger=false;
                 } else if(plan.duty<0 && IsKeyPressed(KEY_ENTER) &&
                    world.council.approved(net.present) && book.work()) {
                     book.ship(book.assignedBuyer);
@@ -458,6 +465,11 @@ int run(bool smoke) {
         BeginDrawing();
         Camera3D cam=menu ? Camera3D{{-9,4.9f+.08f*sinf(t),-13},{4,2,0},{0,1,0},52,CAMERA_PERSPECTIVE} :
             follow(world,viewed,yaw,pitch);
+        if(!menu&&world.book.stage==3){
+            if(world.book.route==1) cam={{11,13,-6},{3,1,-47},{0,1,0},55,CAMERA_PERSPECTIVE};
+            if(world.book.route==2) cam={{-24+sinf(t*.18f)*4,13,29},{4,5,-6},{0,1,0},48,CAMERA_PERSPECTIVE};
+            if(world.book.route==3) cam={{-10,3.6f,-16},{-3,1,-12},{0,1,0},48,CAMERA_PERSPECTIVE};
+        }
         painter.draw(world,cam,t,menu?int(net.present):15);
         auto label = [&](const char* text,float x,float y,float size,Color c) {
             DrawTextEx(ui,text,{x,y},size,2,c);
@@ -485,6 +497,8 @@ int run(bool smoke) {
             }
             label(pending?"ESC   /   取消":"ESC   /   退出游戏",78,638,18,RAYWHITE);
             if(smoke && frame==2) capture(data,"title.png");
+        } else if(world.book.stage==3) {
+            finale_ui(ui,world,viewed);
         } else {
             DrawRectangleGradientH(0,0,520,126,{8,17,21,230},{8,17,21,0});
             DrawRectangle(30,33,4,58,amber);
@@ -560,6 +574,7 @@ int run(bool smoke) {
             if(world.book.day>=15 && !world.book.route)
                 label("K   拔锚资格与补救",487,646,17,amber);
             if(routes) routes_ui(ui,world.book);
+            if(world.book.route) finale_ui(ui,world,viewed);
             if(net.mode!=Session::Offline && !chart) {
                 const auto& c=world.council;
                 label(c.paused(net.present)?"已暂停   P  继续":
@@ -575,7 +590,8 @@ int run(bool smoke) {
         }
         if (smoke && frame==6) captured=capture(data);
         if (smoke && frame>=8)
-            captured &= capture(data,TextFormat("trip-%02d.png",frame-8));
+            captured &= capture(data,world.book.stage==3?TextFormat("ending-%d.png",frame-15):
+                                TextFormat("trip-%02d.png",frame-8));
         EndDrawing();
         if (smoke && ++frame>=8+int(shots.size())) break;
     }

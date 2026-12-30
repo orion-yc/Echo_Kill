@@ -68,6 +68,7 @@ Act Voyage::target(int seat) const {
 }
 
 std::string Voyage::action(int seat) const {
+    if(at_goal(seat)) return "执行终局任务";
     if(target(seat)==Act::Lift) return lift.moving()?"升降中":lift.y>9?"下行":"上行 F 下行";
     if(target(seat)==Act::Call) return lift.moving()?"运行中":"召回升降机";
     if(target(seat)==Act::Bench) return book.worked?"收工改装":"排产一批";
@@ -102,6 +103,8 @@ void Voyage::tick(int seat,Controls pad,float dt) {
     p.walking=false;
     p.markTime=std::max(0.f,p.markTime-dt);
     if(job.ended) return;
+    if(book.stage==3) return;
+    if((pad.use||pad.special)&&final_action(seat,pad.special)) return;
     if(lift.riders&(1u<<seat)) return;
     if(!book.settled && online!=1 && (council.ready&(1u<<seat))) return;
     if(pad.duty>=0 && pad.duty<4 && pad.day==book.day && !job.live &&

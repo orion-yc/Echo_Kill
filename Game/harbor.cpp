@@ -19,16 +19,37 @@ void Painter::draw(const Voyage& g,Camera3D cam,float t,int mask) const {
         float theta=2*PI*i/74, x=82*cosf(theta),z=82*sinf(theta)-23;
         float h=12+8*sinf(72.f*i);
         DrawCube({x,0,z},7.4f,h,8,{52,67,71,255});
+        if(g.book.route==1&&g.book.stage==3) {
+            for(int k=0;k<4;k++) DrawCube({x-2.4f+1.5f*k,h*.39f,z+(z<0?4.02f:-4.02f)},
+                .78f,.91f,.1f,{255,198,102,255});
+        }
         if(i%2==0) DrawCylinder({x,0,z},.44f,.74f,h,10,{49,57,63,255});
+    }
+    const int ending=g.book.stage==3?g.book.route:0;
+    if(ending==2) {
+        DrawCube({5,-.28f,2},34,1.3f,14,{40,54,61,255});
+        for(float x:{-6.f,4.f,14.f}) {
+            DrawCylinderEx({x,.05f,9.4f},{x,.05f,12.55f},.64f,.86f,16,{44,58,60,255});
+            for(int i=0;i<12;i++) {
+                float z=fmodf(t*6.f+i*1.3f,16.f);
+                DrawSphereEx({x+sinf(i*3.f),.03f,12.f+z},.14f+z*.037f,5,8,{154,194,204,255});
+            }
+        }
     }
     dock_model(g.grid);
     lift_model(g.lift);
     shop_model(g,t);
+    if(g.book.route==3 && ((g.book.stage==1)||(g.book.stage>=2&&!g.book.witness)))
+        worker({2.7f,1.2f,5.3f},PI,0,3,false);
     market_model(g.book);
     wreck_model(g.grid);
     if(g.online!=1&&!g.book.rescued&&!g.book.worked)
         worker({2.75f,1.2f,-45.25f},PI,0,3,false);
-    boat_model(g.boat,g.course,t);
+    if (ending==3) {
+        boat_model({-5,.62f,-12},0,t);
+        worker({-5,.62f,-12},0,0,0,false);
+        if(g.book.witness) worker({-5,.62f,-10.94f},0,0,3,false);
+    } else boat_model(g.boat,g.course,t);
     if(g.tow) {
         auto wake=Vector3Add(g.boat,{-3.85f*sinf(g.course),-.18f,3.85f*cosf(g.course)});
         DrawCylinderEx(g.boat,wake,.048f,.048f,8,{155,129,71,255});
@@ -38,6 +59,7 @@ void Painter::draw(const Voyage& g,Camera3D cam,float t,int mask) const {
     if(g.owner==-1) cargo({g.parcel.x,g.parcel.y+.3f,g.parcel.z});
     if(g.delivered) cargo({-.6f,2.64f,6.5f});
     for(int i=0;i<4;++i) if(mask&(1<<i)){
+        if(ending==3 && (i==0||i==3)) continue;
         const auto& p=g.crew[i];
         if (Vector3Distance(cam.position,Vector3Add(p.pos,{0,1.48f,0}))>.6f)
             worker(p.pos,p.heading,p.walking?sinf(t*10):0,i,p.carrying);

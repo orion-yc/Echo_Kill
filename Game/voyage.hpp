@@ -108,6 +108,9 @@ struct Voyage {
     void second_week();
     void decision(int option);
     void file_result();
+    bool elect();
+    bool at_goal(int seat) const;
+    bool final_action(int seat,bool alternative);
     bool release_stock();
     Vector3 parcel{1.6f,1.2f,-43};
     int owner=-1;
@@ -132,6 +135,7 @@ bool tow_check(std::string& report);
 bool companion_check(std::string& report);
 bool incident_check(std::string& report);
 bool expansion_check(std::string& report);
+bool ending_check(std::string& report);
 bool shop_check(std::string& report);
 bool bench_check(std::string& report);
 float deck(Vector3 pos);
