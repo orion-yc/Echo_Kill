@@ -14,7 +14,7 @@ namespace ek {
 namespace {
 using Bytes=std::vector<unsigned char>;
 using Clock=std::chrono::steady_clock;
-constexpr unsigned signature=0x334b4545;
+constexpr unsigned signature=0x344b4545;
 constexpr unsigned limit=65536;
 
 // Only named fields cross the wire. No object layout, alignment or addresses.
@@ -51,6 +51,10 @@ struct Packet {
         fields(grid.feed,grid.scrap,grid.goods,grid.press,grid.crane,grid.paid,grid.secured,grid.recovered);
         auto& j=g.job;
         fields(j.live,j.ended,j.extended,j.battery,j.order,j.cash,j.wall,j.core,j.remaining);
+        auto& b=g.book;
+        fields(b.day,b.cash,b.parts,b.common,b.refined,b.wall,b.heat,b.waveBonus,
+               b.salvageBonus,b.ordered,b.nextWave,b.nextCatch,b.machines);
+        if(b.day<1||b.day>21||b.ordered<-1||b.ordered>2) throw std::runtime_error("ledger");
         if(slot<1||slot>3||mask>15||!(mask&1)||!(mask&(1u<<slot))||
            g.helm<-1||g.helm>3||g.owner<-2||g.owner>3) throw std::runtime_error("seat");
         for(auto& p:g.crew) {

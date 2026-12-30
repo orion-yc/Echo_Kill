@@ -32,7 +32,11 @@ int room_test(const std::string& role,int port) {
     Session net;
     Voyage g;
     g.parcel={-.5f,1.2f,4.15f};
-    if(host) g.grid.switch_to(1);
+    if(host) {
+        g.grid.switch_to(1);
+        g.book.common=4;
+        if(!g.book.ship(2)) return 48;
+    }
     if (!(host?net.open(port,true):net.join("127.0.0.1",port))) return 41;
     file<<"listening or connecting "<<port<<std::endl;
     bool requested=false,claimed=false,boarding=false,observed=false;
@@ -62,6 +66,8 @@ int room_test(const std::string& role,int port) {
                     observed=true;
                     if(++grace>10) {
                         if(!g.grid.paid || g.grid.feed!=1 || g.grid.press<1 || g.grid.scrap!=0) return 47;
+                        if(g.book.ordered!=2||g.book.common!=2||g.book.cash!=20||g.book.parts!=4) return 49;
+                        file<<"buyer=2 common=2 cash=20 parts=4"<<std::endl;
                         file<<"press="<<g.grid.press<<" scrap="<<g.grid.scrap<<std::endl;
                         if(!room_frame(g,net,host)) return 46;
                         file<<"frame rendered"<<std::endl;

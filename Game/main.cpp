@@ -138,6 +138,8 @@ int run(bool smoke) {
     std::string ip;
     bool entering=false;
     bool menu=true;
+    bool ledger=false;
+    int buyer=0;
     float yaw=0,pitch=.39f;
     std::vector<Voyage> shots;
     if(smoke) {
@@ -154,6 +156,9 @@ int run(bool smoke) {
         ok=contract_check(route);
         log<<"contract: "<<route<<std::endl;
         if(!ok) return 8;
+        ok=market_check(route);
+        log<<"market: "<<route<<std::endl;
+        if(!ok) return 9;
     }
     int frame=0;
     bool captured=false;
@@ -162,7 +167,7 @@ int run(bool smoke) {
         bool online=net.mode!=Session::Offline;
         net.poll(world);
         if(online && net.mode==Session::Offline) {
-            world={}; menu=true; EnableCursor();
+            world={}; menu=true; ledger=false; EnableCursor();
         }
         if(net.mode==Session::Client && net.seat>=0 && viewed==0) {
             menu=false; DisableCursor();
@@ -174,6 +179,7 @@ int run(bool smoke) {
             if(IsKeyPressed(KEY_J)) { entering=true; ip.clear(); }
         }
         if (IsKeyPressed(KEY_ESCAPE)) {
+            if(ledger) { ledger=false; continue; }
             if(entering) { entering=false; continue; }
             if(pending) { net.leave(); continue; }
             if(menu) break;
@@ -201,7 +207,13 @@ int run(bool smoke) {
             yaw=world.crew[0].driving ? world.course : world.crew[0].heading;
         }
         const auto& me=world.crew[viewed];
-        if(!menu && !smoke) {
+        if(world.job.live || world.job.ended) ledger=false;
+        else if(!menu && IsKeyPressed(KEY_B)) ledger=!ledger;
+        if(!menu && ledger && !smoke) {
+            for(int i=0;i<3;i++) if(IsKeyPressed(KEY_ONE+i)) buyer=i;
+            if(viewed==0 && IsKeyPressed(KEY_ENTER)) world.book.ship(buyer);
+            net.step(world,{},std::min(GetFrameTime(),.05f));
+        } else if(!menu && !smoke) {
             auto d=GetMouseDelta();
             yaw+=d.x*.003f;
             pitch=std::clamp(pitch+d.y*.0028f,-.3f,1.13f);
@@ -271,6 +283,13 @@ int run(bool smoke) {
                 "WASD  移动    SHIFT  快走    鼠标  环顾    E  互动    空格  放下    Q  标记",35,673,17,RAYWHITE);
             label("ESC   菜单",1112,673,17,RAYWHITE);
             contract_ui(ui,world,viewed);
+            if(!world.job.live&&!world.job.ended) {
+                label("B  账本",966,673,17,amber);
+                if(ledger || (smoke && frame==7)) {
+                    ledger_ui(ui,world,buyer,viewed==0);
+                    if(smoke) capture(data,"orders.png");
+                }
+            }
         }
         if (smoke && frame==6) captured=capture(data);
         if (smoke && frame>=8)

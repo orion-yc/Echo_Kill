@@ -18,4 +18,5 @@ Font load_ui();
 bool capture(const std::filesystem::path& dir,const char* name);
 void team_status(Font ui,const Voyage& g,unsigned mask,int local);
 void power_status(Font ui,const Power& grid);
+void ledger_ui(Font ui,const Voyage& g,int selected,bool host);
 }

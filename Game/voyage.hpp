@@ -1,5 +1,6 @@
 #pragma once
 #include "raylib.h"
+#include "economy.hpp"
 #include <array>
 #include <string>
 #include <vector>
@@ -49,6 +50,7 @@ struct Controls {
     bool use=false, run=false, drop=false, ping=false, special=false, start=false;
 };
 struct Voyage {
+    Ledger book;
     Power grid;
     Contract job;
     std::array<Mariner,4> crew{};
