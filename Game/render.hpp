@@ -14,6 +14,7 @@ void boat_model(Vector3 pos,float heading,float time);
 void cargo(Vector3 center);
 void dock_model(const Power& grid);
 void lift_model(const Lift& l);
+void shop_model(const Voyage& w,float t);
 void wreck_model(const Power& grid);
 Font load_ui();
 bool capture(const std::filesystem::path& dir,const char* name);

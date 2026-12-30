@@ -22,6 +22,8 @@ Offer Ledger::quote(int buyer) const {
     else if(day>=4 && (day+buyer)%3==0) {o.tier=2; o.pay+=9;}
     if(buyer==0) o.pay+=std::clamp(trust(),-2,3);
     if(buyer==1) o.pay+=passage()*2;
+    if(verified && forgery()==buyer) o.pay+=3;
+    if(negotiated) o.pay+=2;
     return o;
 }
 bool Ledger::ship(int buyer) {

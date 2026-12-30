@@ -7,7 +7,7 @@
 
 namespace ek {
 enum class Zone : int { Yard, Skiff, Wreck };
-enum class Act { None, Board, Dock, Land, Collect, Deliver, Press, Crane, Cable, Lift, Call };
+enum class Act { None, Board, Dock, Land, Collect, Deliver, Press, Crane, Cable, Lift, Call, Pump, Desk, Signal };
 struct Lift {
     float y=1.2f,goal=1.2f;
     unsigned riders=0;
@@ -50,6 +50,7 @@ inline constexpr Block solids[] = {
     {6.95f,-4.5f,7.16f,.9f,4.98f,13},
     {12,3.9f,15,5.65f,5.2f,7.3f},{11.8f,5.6f,15.6f,6.8f,9.2f,10.25f},
     {7.9f,2.1f,9.55f,3.5f,9.2f,11.2f}
+    ,{13.7f,-4.1f,15.2f,-3.5f,9.2f,10.6f}
 };
 struct Mariner {
     Vector3 pos{0,1.2f,4.9f};
@@ -66,6 +67,7 @@ struct Controls {
     bool use=false, run=false, drop=false, ping=false, special=false, start=false;
     int duty=-1,day=0;
     int ballot=-1,ready=-1,pause=-1;
+    bool barter=false;
 };
 struct Council {
     std::array<int,4> votes{0,0,0,0};
@@ -109,5 +111,6 @@ bool contract_check(std::string& result);
 bool assignment_check(std::string& report);
 bool vote_check(std::string& report);
 bool lift_check(std::string& report);
+bool shop_check(std::string& report);
 float deck(Vector3 pos);
 }

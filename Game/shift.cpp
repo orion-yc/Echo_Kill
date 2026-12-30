@@ -82,6 +82,7 @@ bool Ledger::dawn() {
     nextWave=nextCatch=completed=assignedBuyer=0;
     ordered=-1;
     worked=settled=inspected=false;
+    pump=verified=negotiated=false;
     return true;
 }
 

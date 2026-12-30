@@ -23,6 +23,7 @@ void Painter::draw(const Voyage& g,Camera3D cam,float t,int mask) const {
     }
     dock_model(g.grid);
     lift_model(g.lift);
+    shop_model(g,t);
     wreck_model(g.grid);
     boat_model(g.boat,g.course,t);
     if(g.owner==-1) cargo({g.parcel.x,g.parcel.y+.3f,g.parcel.z});

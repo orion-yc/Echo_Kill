@@ -45,6 +45,11 @@ Act Voyage::target(int seat) const {
     if (!p.carrying && owner==-1 && fabsf(p.pos.y-parcel.y)<.7f && gap(p.pos,parcel)<1.8f && clear_path(p.pos,parcel)) return Act::Collect;
     if(Lift::inside(p.pos)) return Act::Lift;
     if(p.pos.x>8.1f&&p.pos.x<11.3f&&p.pos.z>-2 && p.pos.z<-.4f&&fabsf(p.pos.y-lift.y)>.2f) return Act::Call;
+    if(p.pos.y>9.f && !job.live) {
+        if(gap(p.pos,{9,9.2f,2.8f})<1.96f) return Act::Pump;
+        if(gap(p.pos,{13.7f,9.2f,5.6f})<2.3f) return Act::Desk;
+        if(gap(p.pos,{14.45f,9.2f,-3.8f})<1.75f) return Act::Signal;
+    }
     if (helm==-1 && gap(p.pos,boat)<4.4f) return Act::Board;
     if (p.zone==Zone::Yard && gap(p.pos,{-3,1.2f,3.5f})<1.8f && grid.press<Power::pressTime)
         return Act::Press;
@@ -58,6 +63,9 @@ Act Voyage::target(int seat) const {
 std::string Voyage::action(int seat) const {
     if(target(seat)==Act::Lift) return lift.moving()?"升降中":lift.y>9?"下行":"上行 F 下行";
     if(target(seat)==Act::Call) return lift.moving()?"运行中":"召回升降机";
+    if(target(seat)==Act::Desk) return "轮选委托";
+    if(target(seat)==Act::Signal) return book.beacon?"关闭信号灯":"开启信号灯";
+    if(target(seat)==Act::Pump) return book.pump?"水泵已修好":book.parts?"修泵用一废件":"缺少废件";
     if(target(seat)==Act::Crane && grid.feed==2) return "暂停吊机";
     if(target(seat)==Act::Press && grid.feed==1) return "暂停生产";
     static const char* text[]={"","登艇掌舵","靠岸回到作坊","登上沉船","搬起封箱","柜台交货",
@@ -89,6 +97,13 @@ void Voyage::tick(int seat,Controls pad,float dt) {
         return;
     }
     if(pad.start && seat==0 && can_begin()) { job.live=true; return; }
+    if(target(seat)==Act::Desk && !book.worked) {
+        if(pad.special) { book.verified=true; return; }
+        if(pad.barter) {
+            if(book.verified) book.negotiated=true;
+            return;
+        }
+    }
     if(pad.special) {
         if(Lift::inside(p.pos)) use_lift(seat,true);
         else extra(seat);
@@ -114,6 +129,18 @@ void Voyage::tick(int seat,Controls pad,float dt) {
     }
     if (pad.use) {
         switch (target(seat)) {
+        case Act::Pump:
+            if(!book.worked&&!book.pump&&book.parts>0) {
+                --book.parts; book.wall=std::min(9,book.wall+1);book.pump=true;
+            }
+            break;
+        case Act::Desk:
+            if(!book.worked) {
+                council.votes[seat]=(council.votes[seat]+1)%3;
+                book.assignedBuyer=council.winner(online);
+            }
+            break;
+        case Act::Signal: book.beacon=!book.beacon;break;
         case Act::Lift: case Act::Call: use_lift(seat,false);break;
         case Act::Board:
             p.driving=true; p.zone=Zone::Skiff; p.pos=boat; helm=seat; speed=0; break;

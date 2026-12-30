@@ -206,6 +206,9 @@ int run(bool smoke) {
         ok=vote_check(route);
         log<<"vote: "<<route<<std::endl;
         if(!ok) return 20;
+        ok=shop_check(route);
+        log<<"shop: "<<route<<std::endl;
+        if(!ok) return 22;
         ok=lift_check(route);
         log<<"lift: "<<route<<std::endl;
         if(!ok) return 21;
@@ -287,6 +290,7 @@ int run(bool smoke) {
         const auto& me=world.crew[viewed];
         const unsigned myBit=1u<<viewed;
         auto update=[&](Controls cmd){
+            if(!menu&&!ledger&&!chart) cmd.barter=IsKeyPressed(KEY_T);
             if(net.mode!=Session::Offline && IsKeyPressed(KEY_P))
                 cmd.pause=!(world.council.pause&myBit);
             net.step(world,cmd,std::min(GetFrameTime(),.05f));
@@ -413,6 +417,22 @@ int run(bool smoke) {
             if(net.mode!=Session::Offline) team_status(ui,world,net.present,viewed);
             if(net.mode==Session::Host) label(TextFormat("房间码  %s",net.code.c_str()),955,163,18,amber);
             power_status(ui,world.grid);
+            if(world.book.beacon) {
+                label("堤灯开启    设备供电 75%",945,312,16,amber);
+                if(me.driving) {
+                    float delta=atan2f(-me.pos.x,me.pos.z+4.5f)-me.heading;
+                    label(TextFormat("返航  %s   %.0f 米",cosf(delta)>.98f?"直行":sinf(delta)>0?"右转":"左转",
+                        hypotf(me.pos.x,me.pos.z+4.5f)),510,153,22,amber);
+                }
+            }
+            if(world.target(viewed)==Act::Desk) {
+                int suspect=world.book.forgery();
+                label(!world.book.verified?"F  查验印章":
+                    suspect<0?"印章真实    T  谈回收价":TextFormat("第 %d 单假章已纠正    T  谈价",suspect+1),
+                    448,467,20,RAYWHITE);
+                label(TextFormat("当前委托 %d    %s",world.council.votes[viewed]+1,
+                    world.book.negotiated?"每单加价 2 币":"等待议价"),457,504,18,amber);
+            }
             auto action=world.action(viewed);
             if(!action.empty()) {
                 DrawRectangle(520,554,240,49,{11,20,25,240});

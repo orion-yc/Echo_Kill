@@ -35,6 +35,8 @@ struct Ledger {
     int failure=0;
     std::array<Receipt,21> receipts{};
     std::array<Inquiry,6> inquiries{};
+    bool beacon=false,pump=false,verified=false,negotiated=false;
+    int forgery() const {return day%3==0?(day/3)%3:-1;}
     bool inquire(Inquiry action);
     int trust() const;
     int passage() const;

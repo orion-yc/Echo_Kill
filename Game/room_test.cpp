@@ -152,6 +152,7 @@ int room_test(const std::string& role,int port) {
         if(!g.book.ship(2)||!g.book.dawn()) return 48;
         if(!g.book.reserve(Work::Press)) return 48;
         g.grid.switch_to(1);
+        g.book.beacon=true;
     }
     if(proxy) {
         auto path=init_storage(true)/"test-room.txt";
@@ -189,7 +190,7 @@ int room_test(const std::string& role,int port) {
                                      <<g.boat.z<<" speed="<<g.speed<<" PASS"<<std::endl;
                     observed=true;
                     if(++grace>10) {
-                        if(!g.grid.paid || g.grid.feed!=1 || g.grid.press<1 || g.grid.scrap!=2) return 47;
+                        if(!g.book.beacon||!g.grid.paid || g.grid.feed!=1 || g.grid.press<1 || g.grid.scrap!=2) return 47;
                         if(g.book.day!=2||g.book.salvageBonus!=1||g.book.common!=2||g.book.cash!=13||
                            g.book.parts!=2||!g.book.running) return 49;
                         file<<"day=2 common=2 cash=13 parts=2 press reserved"<<std::endl;
