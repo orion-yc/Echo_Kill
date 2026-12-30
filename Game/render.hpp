@@ -17,6 +17,8 @@ void lift_model(const Lift& l);
 void shop_model(const Voyage& w,float t);
 void market_ui(Font ui,const Ledger& b,bool remote);
 void market_model(const Ledger& b);
+void routes_ui(Font font,const Ledger& b);
+bool destiny_check(std::string& report);
 void bench_ui(Font ui,const Voyage& g);
 bool bench_check(std::string& report);
 bool upgrade_check(std::string& report);

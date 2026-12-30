@@ -20,7 +20,7 @@ namespace {
 using Bytes=std::vector<unsigned char>;
 using Clock=std::chrono::steady_clock;
 constexpr unsigned signature=0x3E4b4545;
-constexpr unsigned saveVersion=9;
+constexpr unsigned saveVersion=10;
 constexpr unsigned limit=65536;
 
 // Only named fields cross the wire. No object layout, alignment or addresses.
@@ -133,6 +133,10 @@ struct Packet {
         } else if(b.day>7||(b.day==7&&b.settled&&!b.failure)) b.renew();
         if(version>=8) fields(b.mother,b.lightsLost);
         if(version>=9) fields(b.extension,b.craneRights);
+        if(version>=10) {
+            fields(b.reputation,b.shadow,b.assisted,b.route,b.stage,b.witness);
+            if(b.route<0||b.route>3||b.stage<0||b.stage>3) throw std::runtime_error("route");
+        }
     }
 };
 

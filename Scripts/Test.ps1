@@ -6,7 +6,10 @@ $base = Split-Path -Parent $exe
 $when = [datetime]::UtcNow
 $test = Start-Process -FilePath $exe -ArgumentList '--smoke' -WorkingDirectory $localTemp -WindowStyle Hidden -PassThru
 if (!$test.WaitForExit(30000)) { throw "Game still running, process $($test.Id)" }
-if ($test.ExitCode) { throw "Smoke test failed with exit code $($test.ExitCode)" }
+if ($test.ExitCode) {
+    Get-Content -LiteralPath "$base/UserData/Test/boot.log" -Tail 4
+    throw "Smoke test failed with exit code $($test.ExitCode)"
+}
 $shot = Get-Item -LiteralPath "$base/UserData/Test/view.png"
 if ($shot.LastWriteTimeUtc -lt $when) { throw 'Screenshot missing or stale' }
 Get-Content -LiteralPath "$base/UserData/Test/boot.log" -Tail 2

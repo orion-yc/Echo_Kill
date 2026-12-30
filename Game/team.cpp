@@ -15,9 +15,12 @@ void Council::apply(unsigned present,int seat,const Controls& c,Ledger& b) {
     const unsigned bit=1u<<seat;
     if(!(bit&present)||c.day!=b.day) return;
     if(c.pause>=0) pause=c.pause ? (pause|bit):(pause&~bit);
-    if(b.worked) return;
+    if(b.worked&&!b.final_vote()) return;
+    auto allowed=b.final_vote()?b.routes():7u;
+    if(!allowed) return;
+    for(auto& vote:votes) if(vote<0||vote>=3||!(allowed&(1u<<vote))) vote=std::countr_zero(allowed);
     if(c.ready==0) ready&=~bit;
-    if(!(ready&bit) && c.ballot>=0 && c.ballot<3) votes[seat]=c.ballot;
+    if(!(ready&bit) && c.ballot>=0 && c.ballot<3 && (allowed&(1u<<c.ballot))) votes[seat]=c.ballot;
     if(c.ready==1) ready|=bit;
     b.assignedBuyer=winner(present);
 }

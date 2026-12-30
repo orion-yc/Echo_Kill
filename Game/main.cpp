@@ -159,6 +159,7 @@ int run(bool smoke) {
     bool history=false;
     bool chart=false;
     bool market=false;
+    bool routes=false;
     int batch=0;
     int page=0;
     Session net;
@@ -249,6 +250,9 @@ int run(bool smoke) {
         ok=expansion_check(route);
         log<<"market walk: "<<route<<std::endl;
         if(!ok) return 28;
+        ok=destiny_check(route);
+        log<<"routes: "<<route<<std::endl;
+        if(!ok) return 29;
     }
     int frame=0;
     bool captured=false;
@@ -269,7 +273,7 @@ int run(bool smoke) {
                 world={}; world.book=resumed;
                 world.grid.scrap=resumed.parts; world.grid.goods=resumed.common;
                 buyer=resumed.assignedBuyer;
-                ledger=world.book.settled;
+                ledger=world.book.settled&&!world.book.route;
                 menu=false; history=false; yaw=0; pitch=.39f; DisableCursor();
             }
             if(IsKeyPressed(KEY_H) && net.open(27077)) { menu=false; DisableCursor(); }
@@ -288,6 +292,7 @@ int run(bool smoke) {
             }
         }
         if (IsKeyPressed(KEY_ESCAPE)) {
+            if(routes) {routes=false;continue;}
             if(market){market=false;continue;}
             if(chart) {chart=false; continue;}
             if(history){ history=false; continue; }
@@ -327,6 +332,8 @@ int run(bool smoke) {
         }
         const auto& me=world.crew[viewed];
         if(menu||world.job.live||world.job.ended) market=false;
+        if(menu) routes=false;
+        if(!menu&&world.book.day>=15&&IsKeyPressed(KEY_K)) routes=!routes;
         if(!menu&&!world.job.live&&!world.job.ended&&world.book.day>=8&&IsKeyPressed(KEY_Y))
             market=!market;
         const unsigned myBit=1u<<viewed;
@@ -343,7 +350,8 @@ int run(bool smoke) {
                 cmd.pause=!(world.council.pause&myBit);
             net.step(world,cmd,ledger&&net.mode==Session::Offline ? 0.f : std::min(GetFrameTime(),.05f));
             if(!viewed&&world.book.settled&&available&&
-               world.book.bench.mounts!=resumed.bench.mounts&&!writeError){
+               (world.book.bench.mounts!=resumed.bench.mounts||world.book.route!=resumed.route||
+                world.book.stage!=resumed.stage)&&!writeError){
                 writeError=!store_book(data,world.book);
                 if(!writeError) resumed=world.book;
             }
@@ -354,10 +362,14 @@ int run(bool smoke) {
             if(!batch) batch=next_record(world.book,0,-1);
         }
         if(menu || world.job.ended) chart=false;
-        if(world.job.live || world.job.ended) ledger=false;
+        if(world.job.live || world.job.ended || world.book.route) ledger=false;
         else if(!menu && world.book.failure) ledger=true;
         else if(!menu && IsKeyPressed(KEY_B)) { ledger=!ledger; history=false; }
-        if(market) {
+        if(routes) {
+            if(!viewed&&!world.council.paused(net.present))
+                for(int i=1;i<=3;++i) if(IsKeyPressed(KEY_ZERO+i)) world.book.rescue_plan(i);
+            if(net.mode!=Session::Offline) update({});
+        } else if(market) {
             if(!viewed && !world.council.paused(net.present))
                 for(int i=1;i<=6;++i) if(IsKeyPressed(KEY_ZERO+i)) world.book.expand(i);
             if(net.mode!=Session::Offline) update({});
@@ -375,7 +387,7 @@ int run(bool smoke) {
         } else if(!menu && ledger && !smoke) {
             auto& book=world.book;
             Controls plan{};
-            if(!history&&!book.worked) {
+            if(!history&&(!book.worked||book.final_vote())) {
                 for(int i=0;i<3;i++) if(IsKeyPressed(KEY_ONE+i)) plan.ballot=i;
                 if(net.mode!=Session::Offline && IsKeyPressed(KEY_SPACE))
                     plan.ready=!(world.council.ready&myBit);
@@ -398,10 +410,15 @@ int run(bool smoke) {
                     yaw=0; pitch=.39f; buyer=0;
                     continue;
                 }
-                if(plan.duty<0 && IsKeyPressed(KEY_ENTER) &&
+                if(book.final_vote()&&IsKeyPressed(KEY_ENTER)&&world.council.approved(net.present)&&
+                   (book.routes()&(1u<<book.assignedBuyer))) {
+                    book.route=book.assignedBuyer+1;
+                    world.council={};ledger=false;
+                } else if(plan.duty<0 && IsKeyPressed(KEY_ENTER) &&
                    world.council.approved(net.present) && book.work()) {
                     book.ship(book.assignedBuyer);
                     book.settle();
+                    if(book.final_vote()) world.council={};
                     writeError=!store_book(data,book);
                     if(!writeError) { resumed=book; available=true; }
                 }
@@ -540,6 +557,9 @@ int run(bool smoke) {
             if(world.book.day>=8&&world.book.day<=14&&!world.job.live&&!world.job.ended)
                 label(world.book.expanded()?"扩建已完成":"Y  拆船市场  /  第十四夜前完成扩建",343,647,17,amber);
             if(market) market_ui(ui,world.book,me.zone!=Zone::Market);
+            if(world.book.day>=15 && !world.book.route)
+                label("K   拔锚资格与补救",487,646,17,amber);
+            if(routes) routes_ui(ui,world.book);
             if(net.mode!=Session::Offline && !chart) {
                 const auto& c=world.council;
                 label(c.paused(net.present)?"已暂停   P  继续":

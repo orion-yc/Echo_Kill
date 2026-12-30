@@ -57,6 +57,7 @@ bool Ledger::settle() {
     receipts.at(day-1)={day,ordered,ordered<0?0:quote(ordered).pay,cash,parts,common,
                         refined,wall,heat,swell(),inspected,jobs};
     if(day==7 && !failure) renew();
+    if(day==21 && !failure && !routes()) failure=4;
     return true;
 }
 void Ledger::renew(){

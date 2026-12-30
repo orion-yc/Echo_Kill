@@ -37,6 +37,13 @@ struct Workshop {
     bool remove(int station,int socket,bool afterWork);
 };
 struct Ledger {
+    int reputation=0, shadow=0, assisted=0, route=0, stage=0;
+    bool witness=false;
+    int credit() const;
+    int secret() const;
+    unsigned routes() const;
+    bool rescue_plan(int option);
+    bool final_vote() const {return day==21&&settled&&!failure&&!route;}
     int warehouse=1,regular=-1,locker=0;
     int mother=0; // nameplate, control core, complete machine, substitute
     int extension=0, craneRights=0;
