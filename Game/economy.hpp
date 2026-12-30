@@ -3,6 +3,7 @@
 #include <string>
 
 namespace ek {
+enum class Inquiry : int { None, Investigate, Repay, Conceal, Accuse, Negotiate };
 enum class Work : int { Salvage, Press, Shop, Repair, Refine, Upgrade, Count };
 enum class Issue : int { None, Parts, Common, Cash, Locked, Busy, OneUpgrade };
 struct Forecast {
@@ -33,6 +34,10 @@ struct Ledger {
     bool settled=false,inspected=false;
     int failure=0;
     std::array<Receipt,21> receipts{};
+    std::array<Inquiry,6> inquiries{};
+    bool inquire(Inquiry action);
+    int trust() const;
+    int passage() const;
     bool settle();
     bool assign(int worker,Work work);
     bool reserve(Work work);

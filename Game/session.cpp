@@ -17,7 +17,7 @@ namespace ek {
 namespace {
 using Bytes=std::vector<unsigned char>;
 using Clock=std::chrono::steady_clock;
-constexpr unsigned signature=0x374b4545;
+constexpr unsigned signature=0x384b4545;
 constexpr unsigned limit=65536;
 
 // Only named fields cross the wire. No object layout, alignment or addresses.
@@ -71,7 +71,7 @@ struct Packet {
             job=Work(i);
         }
     }
-    void ledger(Ledger& b) {
+    void ledger(Ledger& b,unsigned version=2) {
         fields(b.day,b.cash,b.parts,b.common,b.refined,b.wall,b.heat,b.waveBonus,
                b.salvageBonus,b.ordered,b.nextWave,b.nextCatch,b.machines);
         if(b.day<1||b.day>21||b.ordered<-1||b.ordered>2) throw std::runtime_error("ledger");
@@ -83,6 +83,11 @@ struct Packet {
             fields(r.day,r.buyer,r.paid,r.cash,r.parts,r.common,r.refined,r.wall,r.heat,r.tide,r.inspection);
             duties(r.crew);
             if(r.day<0||r.day>21||r.buyer<-1||r.buyer>2) throw std::runtime_error("receipt");
+        }
+        if(version>=2) for(auto& item:b.inquiries){
+            int i=int(item);field(i);
+            if(i<0||i>int(Inquiry::Negotiate)) throw std::runtime_error("inquiry");
+            item=Inquiry(i);
         }
     }
 };
@@ -162,12 +167,12 @@ static bool parse_book(const std::filesystem::path& file, Ledger& b) {
         std::ifstream in(file,std::ios::binary);
         unsigned header[3]{};
         if(!in.read(reinterpret_cast<char*>(header),sizeof header) ||
-           header[0]!=0x4b424b45 || header[1]!=1) return false;
+           header[0]!=0x4b424b45 || header[1]<1 || header[1]>2) return false;
         Bytes contents((std::istreambuf_iterator<char>(in)),{});
         if(contents.empty()||checksum(contents)!=header[2]) return false;
         Packet packet{std::move(contents),0,true};
         Ledger loaded;
-        packet.ledger(loaded);
+        packet.ledger(loaded,header[1]);
         if(packet.cursor!=packet.bytes.size()||!loaded.settled||!loaded.worked||loaded.running||
            loaded.receipts[loaded.day-1].day!=loaded.day) return false;
         b=loaded;
@@ -185,7 +190,7 @@ bool store_book(const std::filesystem::path& root,const Ledger& b) {
         Packet packet;
         Ledger copy=b;
         packet.ledger(copy);
-        const unsigned header[]={0x4b424b45u,1u,checksum(packet.bytes)};
+        const unsigned header[]={0x4b424b45u,2u,checksum(packet.bytes)};
         auto tmp=root/"campaign.tmp", target=root/"campaign.ek";
         std::ofstream out(tmp,std::ios::binary|std::ios::trunc);
         out.write(reinterpret_cast<const char*>(header),sizeof header);

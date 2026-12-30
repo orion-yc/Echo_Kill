@@ -189,6 +189,9 @@ int run(bool smoke) {
         ok=bonus_check(route);
         log<<"bonus: "<<route<<std::endl;
         if(!ok) return 17;
+        ok=inquiry_check(route);
+        log<<"inquiry: "<<route<<std::endl;
+        if(!ok) return 18;
     }
     int frame=0;
     bool captured=false;
@@ -259,6 +262,13 @@ int run(bool smoke) {
         if(chart) {
             if(IsKeyPressed(KEY_LEFT)) batch=next_record(world.book,batch,-1);
             if(IsKeyPressed(KEY_RIGHT)) batch=next_record(world.book,batch,1);
+            if(!viewed && batch && batch==returned_on(world.book,world.book.day)) {
+                if(IsKeyPressed(KEY_I)) world.book.inquire(Inquiry::Investigate);
+                if(IsKeyPressed(KEY_V)) world.book.inquire(Inquiry::Repay);
+                if(IsKeyPressed(KEY_Z)) world.book.inquire(Inquiry::Conceal);
+                if(IsKeyPressed(KEY_X)) world.book.inquire(Inquiry::Accuse);
+                if(IsKeyPressed(KEY_T)) world.book.inquire(Inquiry::Negotiate);
+            }
             if(net.mode!=Session::Offline) net.step(world,{},std::min(GetFrameTime(),.05f));
         } else if(!menu && ledger && !smoke) {
             auto& book=world.book;

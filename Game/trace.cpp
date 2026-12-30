@@ -3,6 +3,51 @@
 #include "portable.hpp"
 
 namespace ek {
+int Ledger::trust() const {
+    int goodwill=0;
+    for(auto item:inquiries) {
+        if(item==Inquiry::Repay) goodwill+=2;
+        if(item==Inquiry::Negotiate) ++goodwill;
+        if(item==Inquiry::Conceal||item==Inquiry::Accuse) --goodwill;
+    }
+    return goodwill;
+}
+int Ledger::passage() const {
+    int access=0;
+    for(int i=0;i<6;++i) {
+        int d=returned_on(*this,4+3*i);
+        if(!d) continue;
+        if(inquiries[i]==Inquiry::Negotiate) access=1;
+        if(inquiries[i]==Inquiry::Accuse && receipts[d-1].buyer==1) access=-1;
+    }
+    return access;
+}
+bool Ledger::inquire(Inquiry action) {
+    if(worked||settled||!returned_on(*this,day)||action<=Inquiry::None||action>Inquiry::Negotiate) return false;
+    auto& current=inquiries[(day-4)/3];
+    if(action==Inquiry::Negotiate) {
+        if(current!=Inquiry::Investigate) return false;
+    } else if(current!=Inquiry::None) return false;
+    if(action==Inquiry::Repay) {
+        if(cash<3) return false;
+        cash-=3;
+    } else if(action==Inquiry::Conceal) {
+        heat++;
+    }
+    current=action;
+    return true;
+}
+
+const char* consequence(Inquiry action,int buyer) {
+    switch(action) {
+    case Inquiry::Investigate: return "证据已入账，能与承运人谈判";
+    case Inquiry::Repay: return "赔付 3 币，街坊信任 +2";
+    case Inquiry::Conceal: return "扣下旧箱，风声 +1，街坊信任 -1";
+    case Inquiry::Accuse: return buyer==1?"错怪救援船，航线关闭":"未经查证的指控，街坊信任 -1";
+    case Inquiry::Negotiate: return "证据换来救援航线，街坊信任 +1";
+    default: return "尚未决定如何处理";
+    }
+}
 int returned_on(const Ledger& b,int date) {
     if(date<4||date>21||date>b.day||(date-1)%3) return 0;
     for(int from=date-3;from<date;from++) {
@@ -43,7 +88,12 @@ Shipment trace(const Ledger& b,int day) {
     batch.buyer=r.buyer;
     batch.tier=day>=4 && !returned_on(b,day) && (day+r.buyer)%3==0 ? 2:1;
     int due=4+3*((day-1)/3);
-    if(returned_on(b,due)==day) batch.recovery=r.buyer+1;
+    if(returned_on(b,due)==day) {
+        batch.recovery=r.buyer+1;
+        auto action=b.inquiries[(due-4)/3];
+        if(action==Inquiry::Investigate||action==Inquiry::Negotiate||
+           (action==Inquiry::Accuse&&r.buyer==1)) batch.handoff=r.buyer+1;
+    }
     return batch;
 }
 const char* buyer_name(int id) {
@@ -100,8 +150,16 @@ void map_ui(Font ui,const Ledger& b,int selected){
         DrawLineEx(q,{716,457},2.5f,{102,192,185,255});
         DrawCircle(716,457,9,RAYWHITE);
         mark(site_name(s.recovery),654,481,17,RAYWHITE);
-        mark(clue(s.buyer),105,626,18,gold);
+        auto item=b.inquiries[(s.sourceDay-1)/3];
+        mark(consequence(item,s.buyer),104,568,17,gold);
+        const bool can=!b.worked && selected==returned_on(b,b.day);
+        if(can&&item==Inquiry::None)
+            mark("房主选择    I 追查    V 赔付 3 币    Z 隐瞒    X 指控",104,629,18,gold);
+        else if(can&&item==Inquiry::Investigate) mark("T  用证据谈判",104,629,19,gold);
+        else mark(clue(s.buyer),104,629,17,gold);
     }
+    mark(TextFormat("街坊信任 %d    /    救援航线：%s",b.trust(),b.passage()==1?"通行":b.passage()<0?"关闭":"未核实"),
+        809,628,16,gold);
     DrawRectangle(820,150,354,447,paper);
     DrawCircle(997,169,8,ink);
     mark("港务处    /    出货联",856,204,21,ink);
@@ -182,6 +240,36 @@ bool bonus_check(std::string& report) {
         }
     }
     report="9 replayed routes, trader -2 heat / +8 cash / +3 parts, one award only";
+    return true;
+}
+bool inquiry_check(std::string& report) {
+    report="follow-up consequences";
+    Ledger seed;
+    for(int i=0;i<3;++i) {
+        seed.assign(2,Work::Salvage);
+        if(!seed.work()||!seed.ship(i==0?1:0)||!seed.settle()||!seed.dawn()) return false;
+    }
+    if(seed.inquire(Inquiry::Negotiate)||seed.passage()!=0) return false;
+    const int bid=seed.quote(1).pay;
+    auto output=init_storage(true)/"Inquiries";
+    for(auto action:{Inquiry::Investigate,Inquiry::Accuse,Inquiry::Conceal,Inquiry::Repay}) {
+        Ledger b=seed;
+        if(!b.inquire(action)||b.inquire(action)) return false;
+        if(action==Inquiry::Investigate) {
+            if(!trace(b,1).handoff||!b.inquire(Inquiry::Negotiate)||b.quote(1).pay!=bid+2) return false;
+        }
+        if(action==Inquiry::Accuse && (b.passage()!=-1 || b.quote(1).pay!=bid-2)) return false;
+        if(action==Inquiry::Conceal && (b.heat!=seed.heat+1 || trace(b,1).handoff)) return false;
+        if(action==Inquiry::Repay && (b.trust()!=2 || b.cash!=seed.cash-3)) return false;
+        if(!b.work()||!b.ship(0)||!b.settle()) return false;
+        auto target=output/std::to_string(int(action));
+        fs::create_directories(target);
+        Ledger after;
+        if(!store_book(target,b)||!restore_book(target,after)||!after.dawn()||
+           after.passage()!=b.passage()||after.trust()!=b.trust()||after.inquire(action)||
+           returned_on(after,5)||returned_on(after,6)) return false;
+    }
+    report="4 dispositions persist; unverified accusation closes convoy; traced route +2";
     return true;
 }
 }

@@ -12,6 +12,8 @@ bool return_check(std::string& report);
 const char* choice(int source,int buyer);
 void apply_return(Offer& offer,int source,int buyer);
 bool bonus_check(std::string& report);
+bool inquiry_check(std::string& report);
+const char* consequence(Inquiry action,int buyer);
 const char* buyer_name(int id);
 const char* site_name(int id);
 const char* handoff_name(int id);
