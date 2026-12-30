@@ -165,6 +165,9 @@ int run(bool smoke) {
         ok=growth_check(route);
         log<<"growth: "<<route<<std::endl;
         if(!ok) return 12;
+        ok=night_check(route);
+        log<<"night: "<<route<<std::endl;
+        if(!ok) return 13;
     }
     int frame=0;
     bool captured=false;
@@ -218,13 +221,16 @@ int run(bool smoke) {
         if(!menu && ledger && !smoke) {
             auto& book=world.book;
             if(viewed==0) {
-                for(int i=0;i<3;i++) if(IsKeyPressed(KEY_ONE+i)) book.assignedBuyer=i;
+                for(int i=0;i<3;i++) if(!book.worked&&IsKeyPressed(KEY_ONE+i)) book.assignedBuyer=i;
                 for(int i=0;i<4;i++) if(IsKeyPressed(KEY_F1+i)){
                     int old=int(book.jobs[i]);
                     for(int n=1;n<int(Work::Count);n++)
                         if(book.assign(i,Work((old+n)%int(Work::Count)))) break;
                 }
-                if(IsKeyPressed(KEY_ENTER) && book.work()) book.ship(book.assignedBuyer);
+                if(IsKeyPressed(KEY_ENTER) && book.work()) {
+                    book.ship(book.assignedBuyer);
+                    book.settle();
+                }
                 if(IsKeyPressed(KEY_N)) world.tomorrow();
             }
             buyer=book.assignedBuyer;

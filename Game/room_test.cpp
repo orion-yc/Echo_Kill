@@ -68,9 +68,9 @@ int room_test(const std::string& role,int port) {
                     observed=true;
                     if(++grace>10) {
                         if(!g.grid.paid || g.grid.feed!=1 || g.grid.press<1 || g.grid.scrap!=2) return 47;
-                        if(g.book.day!=2||g.book.salvageBonus!=1||g.book.common!=2||g.book.cash!=20||
+                        if(g.book.day!=2||g.book.salvageBonus!=1||g.book.common!=2||g.book.cash!=13||
                            g.book.parts!=2||!g.book.running) return 49;
-                        file<<"day=2 common=2 cash=20 parts=2 press reserved"<<std::endl;
+                        file<<"day=2 common=2 cash=13 parts=2 press reserved"<<std::endl;
                         file<<"press="<<g.grid.press<<" scrap="<<g.grid.scrap<<std::endl;
                         if(!room_frame(g,net,host)) return 46;
                         file<<"frame rendered"<<std::endl;

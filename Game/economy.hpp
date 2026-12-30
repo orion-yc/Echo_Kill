@@ -25,6 +25,9 @@ struct Ledger {
     std::array<Work,4> jobs{Work::Salvage,Work::Press,Work::Shop,Work::Repair};
     int completed=0,pressCount=0,assignedBuyer=0;
     bool worked=false, improved=false, pendingUpgrade=false, canRefine=false, running=false;
+    bool settled=false,inspected=false;
+    int failure=0;
+    bool settle();
     bool assign(int worker,Work work);
     bool reserve(Work work);
     Forecast forecast() const;
@@ -37,4 +40,5 @@ struct Ledger {
 bool market_check(std::string& report);
 bool work_check(std::string& report);
 bool growth_check(std::string& report);
+bool night_check(std::string& report);
 }

@@ -20,7 +20,7 @@ Offer Ledger::quote(int buyer) const {
     return o;
 }
 bool Ledger::ship(int buyer) {
-    if(!worked||ordered!=-1||buyer<0||buyer>2) return false;
+    if(!worked||settled||ordered!=-1||buyer<0||buyer>2) return false;
     auto o=quote(buyer);
     int& stock=o.tier==1?common:refined;
     if(stock<o.amount) return false;
@@ -32,6 +32,38 @@ bool Ledger::ship(int buyer) {
     nextWave=o.nextWave;
     nextCatch=o.nextCatch;
     ordered=buyer;
+    return true;
+}
+
+bool Ledger::settle() {
+    if(!worked||settled) return false;
+    inspected=heat>=4;
+    cash-=7+(inspected?12:0);
+    wall=std::max(0,std::min(wall,9)-swell()-(inspected?1:0));
+    if(inspected) heat=0;
+    settled=true;
+    failure=cash<0?1:wall<=0?2:0;
+    return true;
+}
+
+bool night_check(std::string& report) {
+    report="three first nights";
+    int money[]={13,23,16},walls[]={7,5,5};
+    for(int i=0;i<3;++i) {
+        Ledger b;
+        if(!b.work()||!b.ship(i)||!b.settle()||b.settle()||b.cash!=money[i]||b.wall!=walls[i])
+            return false;
+        if(!b.dawn()||b.swell()!=(i==1?3:2)||b.salvageBonus!=(i==2?1:0)) return false;
+    }
+    report="inspection and zero boundaries";
+    for(int h:{3,4,5}) for(int balance:{-1,0,1}) {
+        Ledger b;
+        b.worked=true; b.wall=9; b.heat=h;
+        b.cash=balance+7+(h>=4?12:0);
+        if(!b.settle()||b.inspected!=(h>=4)||b.heat!=(h>=4?0:h)||
+            b.wall!=(h>=4?7:8)||b.cash!=balance||b.failure!=(balance<0?1:0)) return false;
+    }
+    report="night 1: 13/7, 23/5, 16/5; heat=3,4,5 cash=-1,0,1 passed";
     return true;
 }
 

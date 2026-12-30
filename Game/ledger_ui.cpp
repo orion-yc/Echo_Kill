@@ -39,6 +39,16 @@ void ledger_ui(Font ui,const Voyage& g,int selected,bool host) {
         write(TextFormat("%s  %s",fixed?"已派":TextFormat("F%d",i+1),staff[i]),x+14,405,17,muted);
         write(duties[int(b.jobs[i])],x+160,403,21,fixed?muted:ivory);
     }
+    if(b.settled) {
+        write(TextFormat("收工    租金 -7    浪潮 -%d    %s",b.swell(),
+            b.inspected?"临检：扣 12 币、堤防 -1、风声归零":"未触发临检"),116,470,20,ivory);
+        write(b.ordered>=0?TextFormat("已交付：%s   +%d 币",buyers[b.ordered],b.quote(b.ordered).pay):
+              "今日缺货，库存及门市收入已保留",116,517,19,muted);
+        write(TextFormat("夜末余款 %d 币    堤防 %d    风声 %d",b.cash,b.wall,b.heat),116,557,19,ivory);
+        write(b.failure==1?"现金不足，作坊破产":b.failure==2?"堤防失守":host?
+            "N  进入次日    B  合上账本":"等待房主换日",116,609,19,gold);
+        return;
+    }
     const char* problem=nullptr;
     switch(f.issue) {
         case Issue::Parts: problem=TextFormat("缺少 %d 份废件，请增加打捞",f.shortage); break;

@@ -14,7 +14,7 @@ namespace ek {
 namespace {
 using Bytes=std::vector<unsigned char>;
 using Clock=std::chrono::steady_clock;
-constexpr unsigned signature=0x354b4545;
+constexpr unsigned signature=0x364b4545;
 constexpr unsigned limit=65536;
 
 // Only named fields cross the wire. No object layout, alignment or addresses.
@@ -56,6 +56,7 @@ struct Packet {
                b.salvageBonus,b.ordered,b.nextWave,b.nextCatch,b.machines);
         if(b.day<1||b.day>21||b.ordered<-1||b.ordered>2) throw std::runtime_error("ledger");
         fields(b.completed,b.pressCount,b.assignedBuyer,b.worked,b.improved,b.pendingUpgrade,b.canRefine,b.running);
+        fields(b.settled,b.inspected,b.failure);
         if(b.assignedBuyer<0||b.assignedBuyer>2) throw std::runtime_error("buyer");
         for(auto& job:b.jobs) {
             int i=int(job); field(i);
