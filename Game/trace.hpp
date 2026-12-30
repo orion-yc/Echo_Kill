@@ -1,0 +1,15 @@
+#pragma once
+#include "economy.hpp"
+#include "raylib.h"
+namespace ek {
+struct Shipment {
+    int sourceDay=0, code=0, buyer=-1, tier=0, recovery=0, handoff=0;
+};
+Shipment trace(const Ledger& b,int day);
+const char* buyer_name(int id);
+const char* site_name(int id);
+const char* handoff_name(int id);
+int next_record(const Ledger& b,int day,int direction);
+void map_ui(Font ui,const Ledger& b,int selected);
+bool trace_check(std::string& report);
+}

@@ -1,5 +1,6 @@
 #include "archive.hpp"
 #include "portable.hpp"
+#include "trace.hpp"
 #include <fstream>
 
 namespace ek {
@@ -33,7 +34,7 @@ void history_ui(Font ui,const Ledger& b,int page) {
         DrawTextEx(ui,s,{float(x),float(y)},19,1,color);
     };
     text(TextFormat("港务账本    /   第 %d 周     逐日收支",page+1),111,77,amber);
-    text("日期       买家      实收      余款      堤防      浪潮      班次：领班、铜铃、飞鱼、灯芯",111,127,ivory);
+    text("日期     买家      实收     余款     堤防     浪潮     分工                 批号",111,127,ivory);
     const char* buyers[]={"未成交","巡堤队","夜航商","拆船社"};
     const char* work[]={"捞","机","店","堤","精","改"};
     for(int i=0;i<7;i++){
@@ -47,7 +48,9 @@ void history_ui(Font ui,const Ledger& b,int page) {
         text(TextFormat("%d",r.wall),573,y,ivory);
         text(TextFormat("%d",r.tide),680,y,ivory);
         for(int j=0;j<4;++j) text(work[int(r.crew[j])],803+51*j,y,ivory);
-        if(r.inspection) text("临检",1040,y,amber);
+        auto batch=trace(b,r.day);
+        if(batch.code) text(TextFormat("%05i",batch.code),1010,y,amber);
+        if(r.inspection) text("检",1112,y,amber);
     }
     text("左右键  切换周次       TAB  返回",111,613,amber);
 }

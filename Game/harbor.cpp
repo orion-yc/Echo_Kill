@@ -1,5 +1,6 @@
 #include "render.hpp"
 #include "raymath.h"
+#include "trace.hpp"
 #include <cmath>
 
 namespace ek {
@@ -32,6 +33,16 @@ void Painter::draw(const Voyage& g,Camera3D cam,float t,int mask) const {
     }
     EndShaderMode();
     EndMode3D();
+    int last=next_record(g.book,0,-1);
+    if(last && cam.position.z>0 && cam.position.z<6.48f &&
+       cam.target.z>cam.position.z && fabsf(cam.position.x)<3.5f) {
+        auto shown=trace(g.book,last);
+        Vector2 marker=GetWorldToScreen({-.2f-.45f*shown.buyer,2.64f+shown.buyer*.65f,8.91f},cam);
+        DrawRing(marker,11,14,0,360,28,ORANGE);
+        auto tag=GetWorldToScreen({-1.1f,2.48f,5.92f},cam);
+        DrawRectangle(int(tag.x)-67,int(tag.y)-17,134,34,{230,212,172,255});
+        DrawText(TextFormat("M   # %05d",shown.code),int(tag.x)-55,int(tag.y)-10,20,{37,37,31,255});
+    }
     for(int i=0;i<4;++i) if(mask&(1<<i)) {
         const auto& p=g.crew[i];
         if (p.markTime<=0) continue;

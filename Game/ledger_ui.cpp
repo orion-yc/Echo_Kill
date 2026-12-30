@@ -1,4 +1,5 @@
 #include "render.hpp"
+#include "trace.hpp"
 #include <algorithm>
 
 namespace ek {
@@ -43,7 +44,8 @@ void ledger_ui(Font ui,const Voyage& g,int selected,bool host) {
     if(b.settled) {
         write(TextFormat("收工    租金 -7    浪潮 -%d    %s",b.swell(),
             b.inspected?"临检：扣 12 币、堤防 -1、风声归零":"未触发临检"),116,470,20,ivory);
-        write(b.ordered>=0?TextFormat("已交付：%s   +%d 币",buyers[b.ordered],b.quote(b.ordered).pay):
+        write(b.ordered>=0?TextFormat("已交付：%s   +%d 币    批号 %05d   M 查看货流",
+              buyers[b.ordered],b.receipts[b.day-1].paid,trace(b,b.day).code):
               "今日缺货，库存及门市收入已保留",116,517,19,muted);
         write(TextFormat("夜末余款 %d 币    堤防 %d    风声 %d",b.cash,b.wall,b.heat),116,557,19,ivory);
         const char* loss[]={"","现金不足，作坊破产","堤防失守","余款不足 60 币，未能续租"};

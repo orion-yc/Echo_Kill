@@ -2,6 +2,7 @@
 #include "render.hpp"
 #include "session.hpp"
 #include "archive.hpp"
+#include "trace.hpp"
 #include "raylib.h"
 #include "raymath.h"
 #include "rlgl.h"
@@ -136,6 +137,8 @@ int run(bool smoke) {
     bool available=!smoke && restore_book(data,resumed);
     bool writeError=false;
     bool history=false;
+    bool chart=false;
+    int batch=0;
     int page=0;
     Session net;
     int viewed=0;
@@ -177,6 +180,9 @@ int run(bool smoke) {
         ok=week_check(route);
         log<<"week: "<<route<<std::endl;
         if(!ok) return 14;
+        ok=trace_check(route);
+        log<<"cargo: "<<route<<std::endl;
+        if(!ok) return 15;
     }
     int frame=0;
     bool captured=false;
@@ -204,6 +210,7 @@ int run(bool smoke) {
             if(IsKeyPressed(KEY_J)) { entering=true; ip.clear(); }
         }
         if (IsKeyPressed(KEY_ESCAPE)) {
+            if(chart) {chart=false; continue;}
             if(history){ history=false; continue; }
             if(ledger && !world.book.failure) { ledger=false; continue; }
             ledger=false;
@@ -234,10 +241,19 @@ int run(bool smoke) {
             yaw=world.crew[0].driving ? world.course : world.crew[0].heading;
         }
         const auto& me=world.crew[viewed];
+        if(!menu && !smoke && IsKeyPressed(KEY_M)) {
+            chart=!chart;
+            batch=next_record(world.book,0,-1);
+        }
+        if(menu || world.job.ended) chart=false;
         if(world.job.live || world.job.ended) ledger=false;
         else if(!menu && world.book.failure) ledger=true;
         else if(!menu && IsKeyPressed(KEY_B)) { ledger=!ledger; history=false; }
-        if(!menu && ledger && !smoke) {
+        if(chart) {
+            if(IsKeyPressed(KEY_LEFT)) batch=next_record(world.book,batch,-1);
+            if(IsKeyPressed(KEY_RIGHT)) batch=next_record(world.book,batch,1);
+            if(net.mode!=Session::Offline) net.step(world,{},std::min(GetFrameTime(),.05f));
+        } else if(!menu && ledger && !smoke) {
             auto& book=world.book;
             if(IsKeyPressed(KEY_TAB)) { history=!history; page=(book.day-1)/7; }
             if(history){
@@ -342,7 +358,7 @@ int run(bool smoke) {
             label("ESC   菜单",1112,673,17,RAYWHITE);
             contract_ui(ui,world,viewed);
             if(!world.job.live&&!world.job.ended) {
-                label("B  账本",966,673,17,amber);
+                label("M  港图    B  账本",863,673,17,amber);
                 if(ledger || (smoke && frame==7)) {
                     if(history) history_ui(ui,world.book,page);
                     else {
@@ -351,6 +367,13 @@ int run(bool smoke) {
                     }
                     if(smoke) capture(data,"orders.png");
                 }
+            }
+            if(chart) map_ui(ui,world.book,batch);
+            if(smoke && frame==5) {
+                Ledger record;
+                record.work(); record.ship(2); record.settle();
+                map_ui(ui,record,1);
+                captured=capture(data,"chart.png");
             }
         }
         if (smoke && frame==6) captured=capture(data);
