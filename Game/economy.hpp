@@ -37,6 +37,9 @@ struct Workshop {
     bool remove(int station,int socket,bool afterWork);
 };
 struct Ledger {
+    int warehouse=1,regular=-1,locker=0;
+    bool transfer();
+    void renew();
     Workshop bench;
     int day=1,cash=8,parts=2,common=0,refined=0,wall=5,heat=0;
     int waveBonus=0,salvageBonus=0,ordered=-1;

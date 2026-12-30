@@ -359,6 +359,7 @@ int run(bool smoke) {
                 if(IsKeyPressed(KEY_LEFT)) page=std::max(0,page-1);
                 if(IsKeyPressed(KEY_RIGHT)) page=std::min((book.day-1)/7,page+1);
             } else if(viewed==0 && !world.council.paused(net.present)) {
+                if(IsKeyPressed(KEY_L)) book.transfer();
                 if(book.failure && IsKeyPressed(KEY_R)) {
                     world=Voyage{};
                     yaw=0; pitch=.39f; buyer=0;

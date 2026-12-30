@@ -16,6 +16,8 @@ void ledger_ui(Font ui,const Voyage& g,int selected,bool host) {
     write(TextFormat("今夜潮汐 %d    堤防 %d/9    风声 %d/4",b.swell(),b.wall,b.heat),695,82,22,gold);
     write(TextFormat("港币 %d    废件 %d    一级货 %d    二级货 %d    工人 %d    %s %d",
         b.cash,b.parts,b.common,b.refined,b.workers,b.improved?"改装机":"旧机器",b.machines),117,135,20,muted);
+    if(b.warehouse==2) write(TextFormat("常客 %s    L 备用仓 %d/2",buyer_name(b.regular),b.locker),
+        848,135,17,gold);
     static const char* buyers[]={"巡堤队","夜航商","拆船社"};
     static const char* effect[]={"堤防 +2","风声 +2   次夜潮汐 +1","废件 +2   明日打捞 +1"};
     auto old=trace(b,returned_on(b,b.day));

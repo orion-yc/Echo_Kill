@@ -20,7 +20,7 @@ namespace {
 using Bytes=std::vector<unsigned char>;
 using Clock=std::chrono::steady_clock;
 constexpr unsigned signature=0x3E4b4545;
-constexpr unsigned saveVersion=6;
+constexpr unsigned saveVersion=7;
 constexpr unsigned limit=65536;
 
 // Only named fields cross the wire. No object layout, alignment or addresses.
@@ -124,6 +124,11 @@ struct Packet {
         }
         if(version>=5) fields(b.bench.debt,b.bench.explored);
         if(version>=6) field(b.rescued);
+        if(version>=7) {
+            fields(b.warehouse,b.regular,b.locker);
+            if(b.warehouse<1||b.warehouse>2||b.regular<-1||b.regular>2||b.locker<0||b.locker>2)
+                throw std::runtime_error("locker");
+        } else if(b.day>7||(b.day==7&&b.settled&&!b.failure)) b.renew();
     }
 };
 

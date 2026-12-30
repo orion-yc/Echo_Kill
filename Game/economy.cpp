@@ -24,6 +24,7 @@ Offer Ledger::quote(int buyer) const {
     if(buyer==1) o.pay+=passage()*2;
     if(verified && forgery()==buyer) o.pay+=3;
     if(negotiated) o.pay+=2;
+    if(day>=8&&buyer==regular) o.pay+=2;
     return o;
 }
 bool Ledger::ship(int buyer) {
@@ -53,7 +54,24 @@ bool Ledger::settle() {
     if(!failure && day==7 && cash<60) failure=3;
     receipts.at(day-1)={day,ordered,ordered<0?0:quote(ordered).pay,cash,parts,common,
                         refined,wall,heat,swell(),inspected,jobs};
+    if(day==7 && !failure) renew();
     return true;
+}
+void Ledger::renew(){
+    warehouse=2;
+    int counts[3]{};
+    for(int i=0;i<7;i++) if(receipts[i].buyer>=0) counts[receipts[i].buyer]++;
+    regular=-1;
+    for(int i=0;i<7;i++){
+        int who=receipts[i].buyer;
+        if(who>=0 && (regular<0||counts[who]>counts[regular])) regular=who;
+    }
+}
+bool Ledger::transfer(){
+    if(warehouse!=2||worked) return false;
+    if(locker) {common+=locker;locker=0;return true;}
+    if(common<2) return false;
+    locker=2;common-=2;return true;
 }
 
 bool night_check(std::string& report) {
@@ -97,14 +115,21 @@ bool week_check(std::string& report) {
         }
         if(b.failure!=ends[route]||(!route && b.cash!=81)) return false;
         record+=" D"+std::to_string(b.day)+":"+std::to_string(b.cash)+"/"+std::to_string(b.wall);
+        auto saved=b;
         if(b.dawn()!=(route==0)) return false;
+        if(!route) {
+            if(b.day!=8||b.regular!=0||b.warehouse!=2||b.wall!=saved.wall||b.cash!=saved.cash||
+               b.parts!=saved.parts||b.receipts[0].buyer!=2||trace(b,1).recovery!=3) return false;
+            b.common=3;
+            if(!b.transfer()||b.locker!=2||b.common!=1||!b.transfer()||b.common!=3) return false;
+        } else if (b.warehouse!=1 || b.regular!=-1) return false;
     }
     for(int end:{59,60}) {
         Ledger b;
         b.day=7;b.cash=end+7;b.worked=true;
         if(!b.settle()||b.dawn()!=(end==60)) return false;
     }
-    report="renew/short/broke/flood"+record+"; 59/60 checked";
+    report="renew/short/broke/flood"+record+"; 59/60, D8 stock, regular and split locker checked";
     return true;
 }
 
