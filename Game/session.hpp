@@ -28,4 +28,5 @@ public:
 };
 
 int room_test(const std::string& role,int port);
+int fleet_test(int count,int index,int port);
 }

@@ -469,6 +469,8 @@ int main(int argc,char** argv) {
         if(argc==2 && std::string(argv[1])=="--recovery-test") return ek::recovery_test();
         if(argc==4 && std::string(argv[1])=="--room-test")
             return ek::room_test(argv[2],std::stoi(argv[3]));
+        if(argc==5 && std::string(argv[1])=="--fleet")
+            return ek::fleet_test(std::stoi(argv[2]),std::stoi(argv[3]),std::stoi(argv[4]));
         return ek::run(argc>1 && std::string(argv[1])=="--smoke");
     }
     catch(const std::exception&) { return 10; }
