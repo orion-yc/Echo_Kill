@@ -20,10 +20,13 @@
 | 全量重编译到指定版本 | `.\Scripts\Build.ps1 -Clean -Version Dev` |
 | 编译后进行隐藏窗口实机渲染测试 | `.\Scripts\Test.ps1` |
 | 复测已有程序 | `.\Scripts\Test.ps1 -NoBuild -Version Dev` |
+| 双进程房主与好友测试 | `.\Scripts\TestRoom.ps1` |
 | 全量打包并从中文路径两次启动 | `.\Scripts\Package.ps1 -Version Dev` |
 
 默认输出 `Builds/Dev/Echo_Kill.exe`。使用 `Esc` 退出。玩家和测试数据分别在程序旁的 `UserData/Player` 和 `UserData/Test`。不要将 `UserData` 放进分发包。
 
 搬运时按空格可在甲板放下箱子，按 Q 标记前方位置 7 秒。
+
+局域网测试：标题画面按 H 开房（TCP 27077）。好友按 J，输入房主局域网 IPv4 地址后回车。同机第二个窗口可直接回车使用 `127.0.0.1`。Esc 打开菜单，L 离开房间。当前测试版未实现断线恢复，请用新局测试。
 
 首航：按 Enter 入场。鼠标转向，WASD 行走，Shift 快走。在门外双灯之间按 E 登艇，W/S 前进或倒车，A/D 转舵。驶向高桅灯，靠近后按 E 上沉船，到橙色封箱旁按 E 搬起。原路登艇返回，进门到柜台按 E 入库。Esc 返回菜单，再按一次退出。

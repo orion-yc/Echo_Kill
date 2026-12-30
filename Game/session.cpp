@@ -1,0 +1,275 @@
+#define NOUSER
+#define NOGDI
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#include "session.hpp"
+#include <algorithm>
+#include <bit>
+#include <chrono>
+#include <cmath>
+#include <cstring>
+#include <stdexcept>
+
+namespace ek {
+namespace {
+using Bytes=std::vector<unsigned char>;
+using Clock=std::chrono::steady_clock;
+constexpr unsigned signature=0x314b4545;
+constexpr unsigned limit=65536;
+
+// Only named fields cross the wire. No object layout, alignment or addresses.
+struct Packet {
+    Bytes bytes{};
+    size_t cursor=0;
+    bool reading=false;
+    void field(unsigned& u) {
+        if (reading) {
+            if(cursor+4>bytes.size()) throw std::runtime_error("short packet");
+            std::memcpy(&u,bytes.data()+cursor,4);
+            cursor+=4;
+        } else {
+            auto p=reinterpret_cast<unsigned char*>(&u);
+            bytes.insert(bytes.end(),p,p+4);
+        }
+    }
+    void field(int& v) { unsigned i=std::bit_cast<unsigned>(v); field(i); v=std::bit_cast<int>(i); }
+    void field(float& v) {
+        unsigned i=std::bit_cast<unsigned>(v); field(i); v=std::bit_cast<float>(i);
+        if(!std::isfinite(v)||std::abs(v)>1000000) throw std::runtime_error("float");
+    }
+    void field(bool& v) { unsigned i=v; field(i); v=i!=0; }
+    void field(Vector3& v) { field(v.x); field(v.y); field(v.z); }
+    template<typename... T> void fields(T&... values) { (field(values),...); }
+    void controls(Controls& c) {
+        fields(c.forward,c.side,c.yaw,c.use,c.run,c.drop,c.ping);
+        c.forward=std::clamp(c.forward,-1.f,1.f);
+        c.side=std::clamp(c.side,-1.f,1.f);
+    }
+    void snapshot(Voyage& g,int& slot,unsigned& mask) {
+        fields(slot,mask,g.boat,g.course,g.speed,g.helm,g.delivered,g.parcel,g.owner);
+        if(slot<1||slot>3||mask>15||!(mask&1)||!(mask&(1u<<slot))||
+           g.helm<-1||g.helm>3||g.owner<-2||g.owner>3) throw std::runtime_error("seat");
+        for(auto& p:g.crew) {
+            int z=int(p.zone);
+            fields(p.pos,z,p.heading,p.carrying,p.walking,p.driving,p.mark,p.markTime);
+            if(z<0||z>2) throw std::runtime_error("zone");
+            p.zone=Zone(z);
+        }
+    }
+};
+
+void close_socket(SOCKET& s) {
+    if (s!=INVALID_SOCKET) closesocket(s);
+    s=INVALID_SOCKET;
+}
+bool prepare(SOCKET s) {
+    u_long on=1;
+    int yes=1;
+    setsockopt(s,IPPROTO_TCP,TCP_NODELAY,reinterpret_cast<char*>(&yes),sizeof yes);
+    return ioctlsocket(s,FIONBIO,&on)==0;
+}
+struct Link {
+    SOCKET s=INVALID_SOCKET;
+    Bytes rx,tx;
+    Controls cmd{};
+    Clock::time_point last{};
+    void attach(SOCKET socket) {
+        close_socket(s);
+        s=socket;
+        rx.clear(); tx.clear(); cmd={}; last=Clock::now();
+    }
+    void queue(Packet& packet) {
+        if(tx.size()>limit*2) throw std::runtime_error("slow link");
+        Packet h;
+        unsigned size=unsigned(packet.bytes.size()), id=signature;
+        h.fields(id,size);
+        tx.insert(tx.end(),h.bytes.begin(),h.bytes.end());
+        tx.insert(tx.end(),packet.bytes.begin(),packet.bytes.end());
+    }
+    bool flush() {
+        if(tx.empty()) return true;
+        int n=send(s,reinterpret_cast<const char*>(tx.data()),int(tx.size()),0);
+        if(n==SOCKET_ERROR) return WSAGetLastError()==WSAEWOULDBLOCK;
+        tx.erase(tx.begin(),tx.begin()+n);
+        return true;
+    }
+    template<typename F> bool read(F handle) {
+        unsigned char data[8192];
+        for(int part=0;part<12;++part) {
+            int n=recv(s,reinterpret_cast<char*>(data),sizeof data,0);
+            if(n==SOCKET_ERROR) {
+                if(WSAGetLastError()!=WSAEWOULDBLOCK) return false;
+                break;
+            }
+            if(n==0) return false;
+            rx.insert(rx.end(),data,data+n);
+            last=Clock::now();
+            while(rx.size()>=8) {
+                unsigned sig,count;
+                std::memcpy(&sig,rx.data(),4);
+                std::memcpy(&count,rx.data()+4,4);
+                if(sig!=signature||count>limit||count==0) return false;
+                if(rx.size()<8+count) break;
+                Packet p{Bytes(rx.begin()+8,rx.begin()+8+count),0,true};
+                handle(p);
+                if(p.cursor!=p.bytes.size()) return false;
+                rx.erase(rx.begin(),rx.begin()+8+count);
+            }
+        }
+        return Clock::now()-last<std::chrono::seconds(10);
+    }
+};
+}
+
+struct Session::Transport {
+    SOCKET server=INVALID_SOCKET;
+    std::array<Link,4> links;
+    bool up=false;
+    float elapsed=0;
+    Transport() { WSADATA info{}; up=WSAStartup(MAKEWORD(2,2),&info)==0; }
+    ~Transport() {
+        close_socket(server);
+        for(auto& link:links) close_socket(link.s);
+        if(up) WSACleanup();
+    }
+};
+Session::Session()=default;
+Session::~Session()=default;
+void Session::leave() {
+    wire.reset();
+    mode=Offline; seat=0; present=1; notice.clear();
+}
+bool Session::open(int port,bool loopback) {
+    leave();
+    wire=std::make_unique<Transport>();
+    SOCKET& s=wire->server;
+    s=socket(AF_INET,SOCK_STREAM,IPPROTO_TCP);
+    sockaddr_in addr{};
+    addr.sin_family=AF_INET;
+    addr.sin_port=htons(static_cast<unsigned short>(port));
+    addr.sin_addr.s_addr=htonl(loopback?INADDR_LOOPBACK:INADDR_ANY);
+    if(s==INVALID_SOCKET || !prepare(s) || bind(s,reinterpret_cast<sockaddr*>(&addr),sizeof addr) ||
+       listen(s,4)) { leave(); notice="开房失败，请检查端口"; return false; }
+    mode=Host; notice="房间已开启";
+    return true;
+}
+bool Session::join(const std::string& ip,int port) {
+    leave();
+    wire=std::make_unique<Transport>();
+    sockaddr_in addr{};
+    addr.sin_family=AF_INET;
+    addr.sin_port=htons(static_cast<unsigned short>(port));
+    if(inet_pton(AF_INET,ip.c_str(),&addr.sin_addr)!=1) {
+        leave(); notice="地址无效"; return false;
+    }
+    SOCKET s=socket(AF_INET,SOCK_STREAM,IPPROTO_TCP);
+    wire->links[0].attach(s);
+    if(s==INVALID_SOCKET || !prepare(s) ||
+       (connect(s,reinterpret_cast<sockaddr*>(&addr),sizeof addr)!=0 && WSAGetLastError()!=WSAEWOULDBLOCK)) {
+        leave(); notice="无法连接房主"; return false;
+    }
+    mode=Client; seat=-1; notice="正在连接";
+    return true;
+}
+bool Session::queued_use(int slot) const {
+    return wire && wire->links.at(slot).cmd.use;
+}
+
+void Session::poll(Voyage& world) {
+    if(mode==Offline) return;
+    if(mode==Client && seat<0) {
+        auto& link=wire->links[0];
+        fd_set writing,errors;
+        FD_ZERO(&writing); FD_ZERO(&errors);
+        FD_SET(link.s,&writing); FD_SET(link.s,&errors);
+        timeval tv{};
+        select(0,nullptr,&writing,&errors,&tv);
+        if(FD_ISSET(link.s,&errors)||Clock::now()-link.last>std::chrono::seconds(6)) {
+            leave(); notice="无法连接房主"; return;
+        }
+        if(!FD_ISSET(link.s,&writing)) return;
+    }
+    if(mode==Host) {
+        SOCKET incoming=accept(wire->server,nullptr,nullptr);
+        if(incoming!=INVALID_SOCKET) {
+            int index=1;
+            while(index<4 && (present&(1u<<index))) ++index;
+            if(index==4 || !prepare(incoming)) close_socket(incoming);
+            else {
+                wire->links[index].attach(incoming);
+                present|=1u<<index;
+                world.crew[index].pos.x=index==1?-1.f:index==2?1.f:2.f;
+            }
+        }
+    }
+    for(int i=0;i<4;++i) {
+        auto& link=wire->links[i];
+        if(link.s==INVALID_SOCKET) continue;
+        bool ok=false;
+        try {
+            ok=link.read([&](Packet& pkt){
+                if(mode==Client) {
+                    Voyage next;
+                    int id=0;
+                    unsigned players=0;
+                    pkt.snapshot(next,id,players);
+                    if(pkt.cursor!=pkt.bytes.size()) throw std::runtime_error("snapshot");
+                    world=next; seat=id; present=players; notice.clear();
+                } else {
+                    Controls next;
+                    pkt.controls(next);
+                    next.use|=link.cmd.use; next.ping|=link.cmd.ping; next.drop|=link.cmd.drop;
+                    link.cmd=next;
+                }
+            });
+        } catch(const std::runtime_error&) {}
+        if(ok) continue;
+        if(mode==Client) {
+            leave(); notice="已断开连接"; return;
+        }
+        link.attach(INVALID_SOCKET);
+        present&=~(1u<<i);
+        if(world.helm==i) {
+            world.boat={0,.62f,-7};
+            world.helm=-1; world.speed=world.course=0;
+        }
+        if(world.owner==i) {
+            world.owner=-1;
+            world.parcel=world.crew[i].driving ? Vector3{0,1.2f,-3}:world.crew[i].pos;
+        }
+        world.crew[i]={};
+    }
+}
+
+void Session::step(Voyage& world,Controls local,float dt) {
+    if(mode==Offline) {
+        world.tick(0,local,dt);
+        return;
+    }
+    if(mode==Client && seat<0) return;
+    if(mode==Host) {
+        world.tick(0,local,dt);
+        for(int i=1;i<4;++i) if(present&(1u<<i)) {
+            auto& cmd=wire->links[i].cmd;
+            world.tick(i,cmd,dt);
+            cmd.ping=cmd.use=cmd.drop=false;
+        }
+    }
+    wire->elapsed+=dt;
+    bool send_now=wire->elapsed>=.032f || local.use||local.drop||local.ping;
+    if(send_now) wire->elapsed=0;
+    for(int i=0;i<4;++i) {
+        auto& link=wire->links[i];
+        if(link.s==INVALID_SOCKET) continue;
+        try {
+            if(send_now) {
+                Packet packet;
+                if(mode==Client) packet.controls(local);
+                else { int id=i; packet.snapshot(world,id,present); }
+                link.queue(packet);
+            }
+            if(!link.flush()) shutdown(link.s,SD_BOTH);
+        } catch(const std::runtime_error&) { shutdown(link.s,SD_BOTH); }
+    }
+}
+}

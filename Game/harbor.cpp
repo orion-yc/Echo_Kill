@@ -3,7 +3,7 @@
 #include <cmath>
 
 namespace ek {
-void Painter::draw(const Voyage& g,Camera3D cam,float t,int count) const {
+void Painter::draw(const Voyage& g,Camera3D cam,float t,int mask) const {
     ClearBackground({145,169,176,255});
     DrawRectangleGradientV(0,0,1280,480,{40,65,87,255},{166,183,183,255});
     for(auto shader:{surfaces,sea})
@@ -25,21 +25,21 @@ void Painter::draw(const Voyage& g,Camera3D cam,float t,int count) const {
     boat_model(g.boat,g.course,t);
     if(g.owner==-1) cargo({g.parcel.x,g.parcel.y+.3f,g.parcel.z});
     if(g.delivered) cargo({-.6f,2.64f,6.5f});
-    for(int i=0;i<count;++i){
+    for(int i=0;i<4;++i) if(mask&(1<<i)){
         const auto& p=g.crew[i];
         if (Vector3Distance(cam.position,Vector3Add(p.pos,{0,1.48f,0}))>.6f)
             worker(p.pos,p.heading,p.walking?sinf(t*10):0,i,p.carrying);
     }
     EndShaderMode();
     EndMode3D();
-    for(int i=0;i<count;++i) {
+    for(int i=0;i<4;++i) if(mask&(1<<i)) {
         const auto& p=g.crew[i];
         if (p.markTime<=0) continue;
         const auto to=Vector3Subtract(p.mark,cam.position);
         const auto front=Vector3Normalize(Vector3Subtract(cam.target,cam.position));
         auto pt=GetWorldToScreen(p.mark,cam);
         if(Vector3DotProduct(to,front)<=.08f)
-            pt={Vector3DotProduct(to,Vector3CrossProduct(front,{0,1,0}))>0 ? 1248.f:32.f,361};
+            pt={Vector3DotProduct(to,Vector3CrossProduct(front,{0,1,0}))>0 ? 1248.f:32.f,300.f+58*i};
         pt.x=Clamp(pt.x,32,1248); pt.y=Clamp(pt.y,100,615);
         DrawRing(pt,10,14,0,360,24,{255,175,62,255});
         DrawCircleV(pt,4,RAYWHITE);

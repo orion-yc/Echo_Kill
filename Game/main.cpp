@@ -1,9 +1,11 @@
 #include "portable.hpp"
 #include "render.hpp"
+#include "session.hpp"
 #include "raylib.h"
 #include "raymath.h"
 #include "rlgl.h"
 #include <algorithm>
+#include <bit>
 #include <fstream>
 #include <set>
 #include <vector>
@@ -24,6 +26,19 @@ Font load_ui() {
     auto f = LoadFontEx(path.c_str(),56,all.data(),int(all.size()));
     if (f.texture.id) SetTextureFilter(f.texture,TEXTURE_FILTER_BILINEAR);
     return f;
+}
+
+void team_status(Font ui,const Voyage& g,unsigned mask,int local) {
+    int n=0;
+    for(int i=0;i<4;++i) if(mask&(1u<<i)) {
+        auto& player=g.crew[i];
+        const char* area=player.driving?"掌舵":player.zone==Zone::Wreck?"沉船":"作坊";
+        const auto distance=Vector3Distance(g.crew[local].pos,player.pos);
+        float y=30+36*n++;
+        DrawRectangle(958,int(y),290,32,{7,17,21,215});
+        auto text=TextFormat("P%d   %s   %.0fm   %s",i+1,area,distance,player.carrying?"搬箱":"");
+        DrawTextEx(ui,text,{973,y+6},18,1,i==local?Color{255,167,69,255}:RAYWHITE);
+    }
 }
 
 bool capture(const fs::path& dir,const char* name="view.png") {
@@ -60,6 +75,12 @@ int run(bool smoke) {
     painter.init();
     if(painter.surfaces.id==rlGetShaderIdDefault() || painter.sea.id==rlGetShaderIdDefault()) return 4;
     Voyage world;
+    Session net;
+    int viewed=0;
+    bool previousHelm=false;
+    float lastCourse=0;
+    std::string ip;
+    bool entering=false;
     bool menu=true;
     float yaw=0,pitch=.39f;
     std::vector<Voyage> shots;
@@ -76,12 +97,40 @@ int run(bool smoke) {
     bool captured=false;
     while (!WindowShouldClose()) {
         float t=float(GetTime());
+        bool online=net.mode!=Session::Offline;
+        net.poll(world);
+        if(online && net.mode==Session::Offline) {
+            world={}; menu=true; EnableCursor();
+        }
+        if(net.mode==Session::Client && net.seat>=0 && viewed==0) {
+            menu=false; DisableCursor();
+        }
+        viewed=std::max(net.seat,0);
+        bool pending=net.mode==Session::Client && net.seat<0;
+        if (menu && !pending && !entering && !smoke && !online) {
+            if(IsKeyPressed(KEY_H) && net.open(27077)) { menu=false; DisableCursor(); }
+            if(IsKeyPressed(KEY_J)) { entering=true; ip.clear(); }
+        }
         if (IsKeyPressed(KEY_ESCAPE)) {
+            if(entering) { entering=false; continue; }
+            if(pending) { net.leave(); continue; }
             if(menu) break;
             menu=true;
             EnableCursor();
         }
-        if(menu && (IsKeyPressed(KEY_ENTER)||(smoke && frame==4))) {
+        if (menu && online && IsKeyPressed(KEY_L)) {
+            net.leave(); world={}; viewed=0; yaw=0; pending=false;
+        }
+        if (entering) {
+            for(int c=GetCharPressed();c;c=GetCharPressed())
+                if(ip.size()<15 && ((c>='0' && c<='9')||c=='.')) ip+=char(c);
+            if(IsKeyPressed(KEY_BACKSPACE)&&!ip.empty()) ip.pop_back();
+            if(IsKeyPressed(KEY_ENTER)){
+                entering=false;
+                net.join(ip.empty()?"127.0.0.1":ip,27077);
+                continue;
+            }
+        } else if(menu && !pending && (IsKeyPressed(KEY_ENTER)||(smoke && frame==4))) {
             menu=false;
             if(!smoke) DisableCursor();
         }
@@ -89,23 +138,23 @@ int run(bool smoke) {
             world=shots.at(frame-8);
             yaw=world.crew[0].driving ? world.course : world.crew[0].heading;
         }
-        const auto& me=world.crew[0];
+        const auto& me=world.crew[viewed];
         if(!menu && !smoke) {
             auto d=GetMouseDelta();
             yaw+=d.x*.003f;
             pitch=std::clamp(pitch+d.y*.0028f,-.3f,1.13f);
-            bool at_helm=me.driving;
-            float course=world.course;
-            world.tick(0,{float(IsKeyDown(KEY_W)-IsKeyDown(KEY_S)),float(IsKeyDown(KEY_D)-IsKeyDown(KEY_A)),
+            net.step(world,{float(IsKeyDown(KEY_W)-IsKeyDown(KEY_S)),float(IsKeyDown(KEY_D)-IsKeyDown(KEY_A)),
                 yaw,IsKeyPressed(KEY_E),IsKeyDown(KEY_LEFT_SHIFT),IsKeyPressed(KEY_SPACE),
                 IsKeyPressed(KEY_Q)},std::min(GetFrameTime(),.05f));
-            if (me.driving!=at_helm) yaw=me.driving?world.course:me.heading;
-            else if (me.driving) yaw+=world.course-course;
-        }
+            if (me.driving!=previousHelm) yaw=me.driving?world.course:me.heading;
+            else if (me.driving) yaw+=world.course-lastCourse;
+            previousHelm=me.driving; lastCourse=world.course;
+        } else if(net.mode!=Session::Offline && !pending)
+            net.step(world,{},std::min(GetFrameTime(),.05f));
         BeginDrawing();
         Camera3D cam=menu ? Camera3D{{-9,4.9f+.08f*sinf(t),-13},{4,2,0},{0,1,0},52,CAMERA_PERSPECTIVE} :
-            follow(world,0,yaw,pitch);
-        painter.draw(world,cam,t,1);
+            follow(world,viewed,yaw,pitch);
+        painter.draw(world,cam,t,net.present);
         auto label = [&](const char* text,float x,float y,float size,Color c) {
             DrawTextEx(ui,text,{x,y},size,2,c);
         };
@@ -116,9 +165,18 @@ int run(bool smoke) {
             label("SECTOR   07    /    DRY DOCK",78,201,18,amber);
             label("Echo_Kill",72,236,88,RAYWHITE);
             label("锈潮作坊：七号泊位",78,352,32,{225,232,225,255});
-            DrawRectangle(78,467,310,51,amber);
-            label("ENTER    登上七号泊位",96,480,23,{21,27,29,255});
-            label("ESC   /   退出游戏",78,638,18,RAYWHITE);
+            DrawRectangle(78,450,338,51,amber);
+            label(entering?"输入房主地址":pending?"正在连接":net.mode==Session::Offline?
+                "ENTER    登上七号泊位":"ENTER    返回房间",96,463,23,{21,27,29,255});
+            if (entering) {
+                label(ip.empty()?"127.0.0.1":ip.c_str(),81,522,26,amber);
+                label("ENTER   加入     ESC   取消",81,562,17,RAYWHITE);
+            } else if (!pending) {
+                label(net.mode==Session::Offline?"H  局域网开房    J  加入好友":"L   离开房间",
+                    81,531,19,RAYWHITE);
+                label(net.notice.c_str(),81,580,17,amber);
+            }
+            label(pending?"ESC   /   取消":"ESC   /   退出游戏",78,638,18,RAYWHITE);
             if(smoke && frame==2) capture(data,"title.png");
         } else {
             DrawRectangleGradientH(0,0,520,126,{8,17,21,230},{8,17,21,0});
@@ -129,7 +187,8 @@ int run(bool smoke) {
                 me.carrying ? (me.zone==Zone::Wreck?"搬箱回艇":"将封箱送到柜台") :
                 me.zone==Zone::Wreck ? "寻找带有批签的封箱" : "走到双灯之间，登上小艇";
             label(task,50,63,24,RAYWHITE);
-            auto action=world.action(0);
+            if(net.mode!=Session::Offline) team_status(ui,world,net.present,viewed);
+            auto action=world.action(viewed);
             if(!action.empty()) {
                 DrawRectangle(520,554,240,49,{11,20,25,240});
                 label("E",545,565,25,amber);
@@ -154,6 +213,10 @@ int run(bool smoke) {
 }
 }
 int main(int argc,char** argv) {
-    try { return ek::run(argc>1 && std::string(argv[1])=="--smoke"); }
+    try {
+        if(argc==4 && std::string(argv[1])=="--room-test")
+            return ek::room_test(argv[2],std::stoi(argv[3]));
+        return ek::run(argc>1 && std::string(argv[1])=="--smoke");
+    }
     catch(const std::exception&) { return 10; }
 }

@@ -1,5 +1,6 @@
 #pragma once
 #include "voyage.hpp"
+#include <filesystem>
 
 namespace ek {
 struct Painter {
@@ -13,4 +14,7 @@ void boat_model(Vector3 pos,float heading,float time);
 void cargo(Vector3 center);
 void dock_model();
 void wreck_model();
+Font load_ui();
+bool capture(const std::filesystem::path& dir,const char* name);
+void team_status(Font ui,const Voyage& g,unsigned mask,int local);
 }
