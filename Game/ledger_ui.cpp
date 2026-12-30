@@ -26,6 +26,12 @@ void ledger_ui(Font ui,const Voyage& g,int selected,bool host) {
         DrawRectangle(x,192,337,168,on?Color{54,64,60,255}:Color{25,45,52,255});
         DrawRectangle(x,192,337,3,on?gold:muted);
         write(TextFormat("%d   %s",i+1,buyers[i]),x+19,212,23,on?gold:ivory);
+        if(g.online!=1) {
+            std::string marks;
+            for(int seat=0;seat<4;++seat) if((g.online&(1u<<seat))&&g.council.votes[seat]==i)
+                marks+="P"+std::to_string(seat+1)+((g.council.ready&(1u<<seat))?"+ ":"  ");
+            write(marks.c_str(),x+158,216,14,muted);
+        }
         write(TextFormat("%d 箱%s",o.amount,o.tier==1?"一级货":"二级货"),x+19,263,19,ivory);
         write(TextFormat("%d 币",o.pay),x+225,256,26,gold);
         write(effect[i],x+19,old.code?296:317,18,muted);
@@ -81,9 +87,8 @@ void ledger_ui(Font ui,const Voyage& g,int selected,bool host) {
         write(b.improved?"改装生效：每次开机产三箱":b.pendingUpgrade?"改装完成，次日起增产":
              "改装需要开工前持有 12 币",654,562,17,muted);
     }
-    write(host?(b.worked?"N  结束今日，进入次日    B  合上账本":
-         "1 / 2 / 3  买家    F1 - F4  换岗    ENTER  开工交货    B  合上账本"):
-         "F1 - F4  调整负责的工位    B  合上账本",
-        116,609,19,gold);
+    write(g.online==1?"1 / 2 / 3  买家    F1 - F4  换岗    ENTER  开工交货    B  合上账本":
+        host && g.council.approved(g.online)?"全员就绪    ENTER 收工    空格 取消准备":
+        "1-3 投票    F1-F4 换岗    空格 准备或取消    + 已准备",116,609,18,gold);
 }
 }

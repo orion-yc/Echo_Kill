@@ -66,6 +66,7 @@ void Voyage::tick(int seat,Controls pad,float dt) {
     p.walking=false;
     p.markTime=std::max(0.f,p.markTime-dt);
     if(job.ended) return;
+    if(online!=1 && (council.ready&(1u<<seat))) return;
     if(pad.duty>=0 && pad.duty<4 && pad.day==book.day && !job.live &&
        controller(pad.duty,online)==seat) {
         int old=int(book.jobs[pad.duty]);

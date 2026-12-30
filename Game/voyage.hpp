@@ -49,11 +49,21 @@ struct Controls {
     float forward=0, side=0, yaw=0;
     bool use=false, run=false, drop=false, ping=false, special=false, start=false;
     int duty=-1,day=0;
+    int ballot=-1,ready=-1,pause=-1;
+};
+struct Council {
+    std::array<int,4> votes{0,0,0,0};
+    unsigned ready=0,pause=0;
+    int winner(unsigned present) const;
+    bool approved(unsigned present) const {return present==1 || (ready&present)==present;}
+    bool paused(unsigned present) const {return present!=1 && (pause&present)==present;}
+    void apply(unsigned present,int seat,const Controls& cmd,Ledger& book);
 };
 int controller(int worker,unsigned present);
 unsigned assigned_to(int seat,unsigned present);
 struct Voyage {
     unsigned online=1;
+    Council council;
     Ledger book;
     Power grid;
     Contract job;
@@ -78,5 +88,6 @@ bool handling_check(std::string& result);
 bool power_check(std::string& result);
 bool contract_check(std::string& result);
 bool assignment_check(std::string& report);
+bool vote_check(std::string& report);
 float deck(Vector3 pos);
 }

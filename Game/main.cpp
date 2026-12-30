@@ -200,6 +200,9 @@ int run(bool smoke) {
         ok=assignment_check(route);
         log<<"team: "<<route<<std::endl;
         if(!ok) return 19;
+        ok=vote_check(route);
+        log<<"vote: "<<route<<std::endl;
+        if(!ok) return 20;
     }
     int frame=0;
     bool captured=false;
@@ -270,6 +273,12 @@ int run(bool smoke) {
             yaw=world.crew[0].driving ? world.course : world.crew[0].heading;
         }
         const auto& me=world.crew[viewed];
+        const unsigned myBit=1u<<viewed;
+        auto update=[&](Controls cmd){
+            if(net.mode!=Session::Offline && IsKeyPressed(KEY_P))
+                cmd.pause=!(world.council.pause&myBit);
+            net.step(world,cmd,std::min(GetFrameTime(),.05f));
+        };
         if(!menu && !smoke && IsKeyPressed(KEY_M)) {
             chart=!chart;
             batch=returned_on(world.book,world.book.day);
@@ -289,28 +298,34 @@ int run(bool smoke) {
                 if(IsKeyPressed(KEY_X)) world.book.inquire(Inquiry::Accuse);
                 if(IsKeyPressed(KEY_T)) world.book.inquire(Inquiry::Negotiate);
             }
-            if(net.mode!=Session::Offline) net.step(world,{},std::min(GetFrameTime(),.05f));
+            if(net.mode!=Session::Offline) update({});
         } else if(!menu && ledger && !smoke) {
             auto& book=world.book;
             Controls plan{};
+            if(!history&&!book.worked) {
+                for(int i=0;i<3;i++) if(IsKeyPressed(KEY_ONE+i)) plan.ballot=i;
+                if(net.mode!=Session::Offline && IsKeyPressed(KEY_SPACE))
+                    plan.ready=!(world.council.ready&myBit);
+            }
             if(!history&&!book.worked) for(int i=0;i<4;i++) {
                 if(IsKeyPressed(KEY_F1+i)&&controller(i,net.present)==viewed) {
                     plan.duty=i;
                     plan.day=book.day;
                 }
             }
+            update(plan);
             if(IsKeyPressed(KEY_TAB)) { history=!history; page=(book.day-1)/7; }
             if(history){
                 if(IsKeyPressed(KEY_LEFT)) page=std::max(0,page-1);
                 if(IsKeyPressed(KEY_RIGHT)) page=std::min((book.day-1)/7,page+1);
-            } else if(viewed==0) {
+            } else if(viewed==0 && !world.council.paused(net.present)) {
                 if(book.failure && IsKeyPressed(KEY_R)) {
                     world=Voyage{};
                     yaw=0; pitch=.39f; buyer=0;
                     continue;
                 }
-                for(int i=0;i<3;i++) if(!book.worked&&IsKeyPressed(KEY_ONE+i)) book.assignedBuyer=i;
-                if(plan.duty<0 && IsKeyPressed(KEY_ENTER) && book.work()) {
+                if(plan.duty<0 && IsKeyPressed(KEY_ENTER) &&
+                   world.council.approved(net.present) && book.work()) {
                     book.ship(book.assignedBuyer);
                     book.settle();
                     writeError=!store_book(data,book);
@@ -323,7 +338,6 @@ int run(bool smoke) {
                 if(!writeError && IsKeyPressed(KEY_N)) world.tomorrow();
             }
             buyer=book.assignedBuyer;
-            net.step(world,plan,std::min(GetFrameTime(),.05f));
         } else if(!menu && !smoke) {
             auto d=GetMouseDelta();
             yaw+=d.x*.003f;
@@ -334,14 +348,14 @@ int run(bool smoke) {
                 yaw=0; pitch=.39f;
                 continue;
             }
-            net.step(world,{float(IsKeyDown(KEY_W)-IsKeyDown(KEY_S)),float(IsKeyDown(KEY_D)-IsKeyDown(KEY_A)),
+            update({float(IsKeyDown(KEY_W)-IsKeyDown(KEY_S)),float(IsKeyDown(KEY_D)-IsKeyDown(KEY_A)),
                 yaw,IsKeyPressed(KEY_E),IsKeyDown(KEY_LEFT_SHIFT),IsKeyPressed(KEY_SPACE),
-                IsKeyPressed(KEY_Q),IsKeyPressed(KEY_F),IsKeyPressed(KEY_R)},std::min(GetFrameTime(),.05f));
+                IsKeyPressed(KEY_Q),IsKeyPressed(KEY_F),IsKeyPressed(KEY_R)});
             if (me.driving!=previousHelm) yaw=me.driving?world.course:me.heading;
             else if (me.driving) yaw+=world.course-lastCourse;
             previousHelm=me.driving; lastCourse=world.course;
         } else if(net.mode!=Session::Offline && !pending)
-            net.step(world,{},std::min(GetFrameTime(),.05f));
+            update({});
         BeginDrawing();
         Camera3D cam=menu ? Camera3D{{-9,4.9f+.08f*sinf(t),-13},{4,2,0},{0,1,0},52,CAMERA_PERSPECTIVE} :
             follow(world,viewed,yaw,pitch);
@@ -409,6 +423,12 @@ int run(bool smoke) {
                 }
             }
             if(chart) map_ui(ui,world.book,batch);
+            if(net.mode!=Session::Offline && !chart) {
+                const auto& c=world.council;
+                label(c.paused(net.present)?"已暂停   P  继续":
+                    TextFormat("P  表决暂停   %i / %i",std::popcount(c.pause&net.present),std::popcount(net.present)),
+                    538,ledger?13:99,16,amber);
+            }
             if(smoke && frame==5) {
                 Ledger record;
                 record.work(); record.ship(2); record.settle();

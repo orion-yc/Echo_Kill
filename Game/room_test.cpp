@@ -44,6 +44,24 @@ int invite_test(int port){
     }
     if(world.book.jobs[2]!=Work::Repair||world.book.jobs[0]!=Work::Salvage||
        replicas[0].book.jobs!=world.book.jobs) return 56;
+    for(int k=0;k<24;k++) {
+        for(int j=0;j<3;j++) {
+            clients[j].poll(replicas[j]);
+            Controls plan{};
+            if(k==0) {plan.ballot=j==2?2:1;plan.ready=1;plan.pause=1;}
+            if(k==9&&j==2) {plan.ready=0;plan.ballot=1;plan.pause=0;}
+            clients[j].step(replicas[j],plan,.02f);
+        }
+        Controls plan{};
+        if(k==0) {plan.ballot=2;plan.ready=1;plan.pause=1;}
+        host.poll(world);host.step(world,plan,.02f);
+        if(k==7 && (!world.council.paused(15)||!world.council.approved(15)||
+           world.book.assignedBuyer!=2||replicas[1].book.assignedBuyer!=2)) return 58;
+        std::this_thread::sleep_for(std::chrono::milliseconds(4));
+    }
+    if(world.council.paused(15)||world.council.approved(15)||world.book.assignedBuyer!=1||
+       replicas[0].book.assignedBuyer!=1) return 59;
+    report<<"4 seats tied 2-2 -> host, unanimous pause, P4 changes to 3-1, resumed PASS"<<std::endl;
     clients[1].leave();
     for(int k=0;k<40&&host.present==15;k++) {
         host.poll(world);host.step(world,{},.02f);

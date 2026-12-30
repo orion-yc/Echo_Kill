@@ -18,7 +18,7 @@ namespace ek {
 namespace {
 using Bytes=std::vector<unsigned char>;
 using Clock=std::chrono::steady_clock;
-constexpr unsigned signature=0x394b4545;
+constexpr unsigned signature=0x3A4b4545;
 constexpr unsigned limit=65536;
 
 // Only named fields cross the wire. No object layout, alignment or addresses.
@@ -47,6 +47,9 @@ struct Packet {
     void controls(Controls& c) {
         fields(c.forward,c.side,c.yaw,c.use,c.run,c.drop,c.ping,c.special,c.start,c.duty,c.day);
         if(c.duty<-1||c.duty>3) throw std::runtime_error("duty");
+        fields(c.ballot,c.ready,c.pause);
+        if(c.ballot<-1||c.ballot>2||c.ready<-1||c.ready>1||c.pause<-1||c.pause>1)
+            throw std::runtime_error("invalid ballot");
         c.forward=std::clamp(c.forward,-1.f,1.f);
         c.side=std::clamp(c.side,-1.f,1.f);
     }
@@ -57,6 +60,11 @@ struct Packet {
         auto& j=g.job;
         fields(j.live,j.ended,j.extended,j.battery,j.order,j.cash,j.wall,j.core,j.remaining);
         ledger(g.book);
+        fields(g.council.ready,g.council.pause);
+        for(int& vote:g.council.votes) {
+            field(vote);
+            if(vote<0||vote>2) throw std::runtime_error("vote");
+        }
         g.online=mask;
         if(slot<1||slot>3||mask>15||!(mask&1)||!(mask&(1u<<slot))||
            g.helm<-1||g.helm>3||g.owner<-2||g.owner>3) throw std::runtime_error("seat");
@@ -406,6 +414,11 @@ void Session::poll(Voyage& world) {
                     next.use|=link.cmd.use; next.ping|=link.cmd.ping; next.drop|=link.cmd.drop;
                     next.special|=link.cmd.special;
                     if(next.duty<0 && link.cmd.duty>=0) {next.duty=link.cmd.duty;next.day=link.cmd.day;}
+                    if(next.day==link.cmd.day) {
+                        if(next.ballot<0) next.ballot=link.cmd.ballot;
+                        if(next.ready<0) next.ready=link.cmd.ready;
+                        if(next.pause<0) next.pause=link.cmd.pause;
+                    }
                     next.start=false;
                     link.cmd=next;
                 }
@@ -431,25 +444,37 @@ void Session::poll(Voyage& world) {
 }
 
 void Session::step(Voyage& world,Controls local,float dt) {
+    auto& c=world.council;
+    if(mode!=Client && world.online!=present) {
+        c.ready=0; c.pause=0;
+        if(!world.book.worked) world.book.assignedBuyer=c.winner(present);
+    }
     world.online=present;
+    local.day=world.book.day;
     if(mode==Offline) {
+        c.apply(present,0,local,world.book);
         world.tick(0,local,dt);
         world.advance(dt);
         return;
     }
     if(mode==Client && seat<0) return;
     if(mode==Host) {
-        world.tick(0,local,dt);
+        c.apply(present,0,local,world.book);
+        for(int i=1;i<4;++i) if(present&(1u<<i))
+            c.apply(present,i,wire->links[i].cmd,world.book);
+        const bool frozen=c.paused(present);
+        if(!frozen) world.tick(0,local,dt);
         for(int i=1;i<4;++i) if(present&(1u<<i)) {
             auto& cmd=wire->links[i].cmd;
-            world.tick(i,cmd,dt);
+            if(!frozen) world.tick(i,cmd,dt);
             cmd.ping=cmd.use=cmd.drop=cmd.special=false;
-            cmd.duty=-1;
+            cmd.duty=cmd.ballot=cmd.ready=cmd.pause=-1;
         }
-        world.advance(dt);
+        if(!frozen) world.advance(dt);
     }
     wire->elapsed+=dt;
-    bool send_now=wire->elapsed>=.032f || local.use||local.drop||local.ping||local.special||local.duty>=0;
+    bool send_now=wire->elapsed>=.032f || local.use||local.drop||local.ping||local.special||
+        local.duty>=0||local.ballot>=0||local.ready>=0||local.pause>=0;
     if(send_now) wire->elapsed=0;
     for(int i=0;i<4;++i) {
         auto& link=wire->links[i];

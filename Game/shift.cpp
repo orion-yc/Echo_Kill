@@ -87,6 +87,7 @@ bool Ledger::dawn() {
 
 bool Voyage::tomorrow() {
     if(job.live || job.ended || !book.dawn()) return false;
+    council={};
     grid.paid=false;
     grid.press=0;
     grid.feed=0;

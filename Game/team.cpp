@@ -2,6 +2,44 @@
 #include <bit>
 
 namespace ek {
+int Council::winner(unsigned present) const {
+    std::array<int,3> counts{};
+    int best=0;
+    for(int i=0;i<4;i++) if((present&(1<<i))&&votes[i]>=0&&votes[i]<3)
+        best=std::max(best,++counts[votes[i]]);
+    for(int i=0;i<4;i++) if((present&(1<<i))&&votes[i]>=0&&votes[i]<3&&
+        counts[votes[i]]==best) return votes[i];
+    return 0;
+}
+void Council::apply(unsigned present,int seat,const Controls& c,Ledger& b) {
+    const unsigned bit=1u<<seat;
+    if(!(bit&present)||c.day!=b.day) return;
+    if(c.pause>=0) pause=c.pause ? (pause|bit):(pause&~bit);
+    if(b.worked) return;
+    if(c.ready==0) ready&=~bit;
+    if(!(ready&bit) && c.ballot>=0 && c.ballot<3) votes[seat]=c.ballot;
+    if(c.ready==1) ready|=bit;
+    b.assignedBuyer=winner(present);
+}
+bool vote_check(std::string& report) {
+    Council c;
+    Ledger b;
+    report="tie";
+    c.votes={2,1,1,2};
+    if(c.winner(15)!=2) return false;
+    c.votes={-1,2,1,-1};
+    if(c.winner(15)!=2) return false;
+    c.votes={0,1,1,1};
+    if(c.winner(15)!=1) return false;
+    for(int i=0;i<4;i++) c.apply(15,i,{.day=1,.ready=1,.pause=1},b);
+    if(!c.approved(15)||!c.paused(15)) return false;
+    c.apply(15,1,{.day=1,.ballot=2},b);
+    if(c.votes[1]!=1) return false;
+    c.apply(15,1,{.day=1,.ballot=2,.ready=0,.pause=0},b);
+    if(c.votes[1]!=2||c.approved(15)||c.paused(15)) return false;
+    report="majority, tied seats, absent ballot, ready lock and unanimous pause";
+    return true;
+}
 int controller(int worker,unsigned present) {
     if(worker<0||worker>=4 || !(present&1)) return -1;
     if(present&(1u<<worker)) return worker;
