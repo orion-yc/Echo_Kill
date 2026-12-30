@@ -1,4 +1,5 @@
 #include "render.hpp"
+#include "raymath.h"
 #include <cmath>
 
 namespace ek {
@@ -26,9 +27,23 @@ void Painter::draw(const Voyage& g,Camera3D cam,float t,int count) const {
     if(g.delivered) cargo({-.6f,2.64f,6.5f});
     for(int i=0;i<count;++i){
         const auto& p=g.crew[i];
-        worker(p.pos,p.heading,p.walking?sinf(t*10):0,i,p.carrying);
+        if (Vector3Distance(cam.position,Vector3Add(p.pos,{0,1.48f,0}))>.6f)
+            worker(p.pos,p.heading,p.walking?sinf(t*10):0,i,p.carrying);
     }
     EndShaderMode();
     EndMode3D();
+    for(int i=0;i<count;++i) {
+        const auto& p=g.crew[i];
+        if (p.markTime<=0) continue;
+        const auto to=Vector3Subtract(p.mark,cam.position);
+        const auto front=Vector3Normalize(Vector3Subtract(cam.target,cam.position));
+        auto pt=GetWorldToScreen(p.mark,cam);
+        if(Vector3DotProduct(to,front)<=.08f)
+            pt={Vector3DotProduct(to,Vector3CrossProduct(front,{0,1,0}))>0 ? 1248.f:32.f,361};
+        pt.x=Clamp(pt.x,32,1248); pt.y=Clamp(pt.y,100,615);
+        DrawRing(pt,10,14,0,360,24,{255,175,62,255});
+        DrawCircleV(pt,4,RAYWHITE);
+        DrawText(TextFormat("P%d",i+1),int(pt.x)-9,int(pt.y)-32,18,RAYWHITE);
+    }
 }
 }

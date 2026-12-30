@@ -94,6 +94,18 @@ void worker(Vector3 p,float yaw,float walk,int seat,bool carrying) {
 
 void dock_model() {
     box(0,.32f,2.5f,14,1.64f,14,blackiron);
+    for(int i=0;i<8;++i) {
+        float height=(i+1)*.15f, z=1.1f+i*.375f;
+        box(6.1f,1.2f+height*.5f,z+.1875f,1.78f,height,.375f,blackiron);
+        box(6.1f,1.2f+height,z+.029f,1.78f,.024f,.058f,paint);
+    }
+    box(6.1f,1.8f,6.7f,1.8f,1.2f,5.2f,blue);
+    for(int i=0;i<=8;i++){
+        float z=1.2f+i, h=deck({6,0,z});
+        pipe({6.95f,h,z},{6.95f,h+1,z},.033f,paint);
+    }
+    pipe({6.95f,2.3f,1.2f},{6.95f,3.4f,4.2f},.043f,paint);
+    pipe({6.95f,3.4f,4.2f},{6.95f,3.4f,9.2f},.043f,paint);
     for(int i=-7;i<7;++i)
         box(i+.5f,1.16f,2.5f,.98f,.08f,14,i%2?zinc:Color{114,122,119,255});
     for(auto b:solids){

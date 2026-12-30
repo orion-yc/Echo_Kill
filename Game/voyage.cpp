@@ -7,6 +7,24 @@ namespace ek {
 static float gap(Vector3 a, Vector3 b) { return std::hypot(a.x-b.x,a.z-b.z); }
 static constexpr Vector3 port{0,1.2f,-4.5f}, wreck{0,1.2f,-39}, counter{0,1.2f,6};
 
+float deck(Vector3 pos) {
+    return 1.2f+(pos.x>5.2f ? std::clamp(floorf((pos.z-1.1f)/.375f)+1,0.f,8.f)*.15f:0.f);
+}
+static float obstruction(Vector3 origin, Vector3 dir, float dist, float margin) {
+    for (const auto& b:solids) {
+        auto hit=GetRayCollisionBox({origin,dir},{{b.left-margin,b.bottom-margin,b.nearZ-margin},
+                                                {b.right+margin,b.top+margin,b.farZ+margin}});
+        if(hit.hit) dist=std::min(dist,hit.distance);
+    }
+    return dist;
+}
+
+static bool clear_path(Vector3 a,Vector3 b) {
+    a.y+=.44f; b.y+=.44f;
+    Vector3 d=Vector3Subtract(b,a);
+    return Vector3Length(d)<.01f || obstruction(a,Vector3Normalize(d),Vector3Length(d),0)>=Vector3Length(d);
+}
+
 Act Voyage::target(int seat) const {
     const auto& p=crew[seat];
     if (p.driving) {
@@ -15,7 +33,7 @@ Act Voyage::target(int seat) const {
         return Act::None;
     }
     if (p.carrying && gap(p.pos,counter)<2.1f) return Act::Deliver;
-    if (!p.carrying && owner==-1 && gap(p.pos,parcel)<1.8f) return Act::Collect;
+    if (!p.carrying && owner==-1 && gap(p.pos,parcel)<1.8f && clear_path(p.pos,parcel)) return Act::Collect;
     if (helm==-1 && gap(p.pos,boat)<4.4f) return Act::Board;
     return Act::None;
 }
@@ -37,6 +55,24 @@ static bool can_walk(Vector3 pos,Zone where) {
 void Voyage::tick(int seat,Controls pad,float dt) {
     auto& p=crew[seat];
     p.walking=false;
+    p.markTime=std::max(0.f,p.markTime-dt);
+    if(pad.ping) {
+        const Vector3 origin=Vector3Add(p.pos,{0,1,0});
+        const Vector3 direction{sinf(pad.yaw),0,-cosf(pad.yaw)};
+        p.mark=Vector3Add(origin,Vector3Scale(direction,obstruction(origin,direction,8,.05f)));
+        p.markTime=7;
+    }
+    if(pad.drop && !p.driving && p.carrying) {
+        for(float angle:{0.f,PI*.5f,-PI*.5f,PI}) {
+            Vector3 where=Vector3Add(p.pos,{.79f*sinf(p.heading+angle),0,-.79f*cosf(p.heading+angle)});
+            where.y=deck(where);
+            if(!can_walk(where,p.zone) || !clear_path(p.pos,where)) continue;
+            parcel=where;
+            owner=-1; p.carrying=false;
+            break;
+        }
+        return;
+    }
     if (pad.use) {
         switch (target(seat)) {
         case Act::Board:
@@ -74,6 +110,7 @@ void Voyage::tick(int seat,Controls pad,float dt) {
     next=p.pos;
     next.z-=cosf(p.heading)*step;
     if(can_walk(next,p.zone)) p.pos=next;
+    p.pos.y=deck(p.pos);
     p.walking=true;
 }
 
@@ -82,10 +119,8 @@ Camera3D follow(const Voyage& game,int seat,float yaw,float pitch) {
     Vector3 pivot=Vector3Add(p.pos,{0,p.driving?1.8f:1.48f,0});
     const Vector3 back={-sinf(yaw)*cosf(pitch),sinf(pitch),cosf(yaw)*cosf(pitch)};
     float dist=p.driving?6.7f:3.4f;
-    for (auto b:solids) {
-        auto hit=GetRayCollisionBox({pivot,back},{{b.left,b.bottom,b.nearZ},{b.right,b.top,b.farZ}});
-        if(hit.hit) dist=std::min(dist,std::max(.12f,hit.distance-.23f));
-    }
+    dist=std::max(.08f,obstruction(pivot,back,dist+.05f,.10f)-.05f);
+    if (back.y<0) dist=std::min(dist,(pivot.y-1.34f)/(-back.y));
     return {Vector3Add(pivot,Vector3Scale(back,dist)),pivot,{0,1,0},60,CAMERA_PERSPECTIVE};
 }
 
@@ -129,6 +164,46 @@ bool route_check(std::string& result, std::vector<Voyage>& frames) {
     result="unload";
     if (!use(Act::Deliver) || !use(Act::None) || p.carrying || g.delivered!=1) return false;
     result="counter -> skiff -> wreck -> crate -> yard -> delivered once";
+    return true;
+}
+
+bool handling_check(std::string& result) {
+    Voyage g;
+    auto& p=g.crew[0];
+    int shots=0;
+    for(auto pos: {Vector3{1.07f,1.2f,.1f}, Vector3{-2.66f,1.2f,3.f},
+                   Vector3{6,1.2f,2.1f},Vector3{6,1.2f,4.5f},Vector3{.2f,1.2f,-4.17f}}) {
+        pos.y=deck(pos);
+        p.pos=pos; p.carrying=true; g.owner=0;
+        g.tick(0,{.drop=true},.016f);
+        result="box grounded and reachable";
+        if(p.carrying || g.owner!=-1 || g.target(0)!=Act::Collect || !can_walk(g.parcel,p.zone)) return false;
+        g.tick(0,{.use=true},.016f);
+        if(!p.carrying || g.owner!=0) return false;
+        for(int angle=0;angle<360;angle+=5) for(float pitch:{-.29f,.15f,.57f,1.10f}) {
+            auto cam=follow(g,0,angle*DEG2RAD,pitch);
+            auto delta=Vector3Subtract(cam.position,cam.target);
+            result="camera inside wall";
+            for(auto b:solids) {
+                auto hit=GetRayCollisionBox({cam.target,Vector3Normalize(delta)},
+                    {{b.left,b.bottom,b.nearZ},{b.right,b.top,b.farZ}});
+                if(hit.hit && hit.distance<Vector3Length(delta)) return false;
+            }
+            ++shots;
+        }
+    }
+    result="stairs";
+    p.pos={6,1.2f,.5f};
+    for(int i=0;i<110;++i) g.tick(0,{.forward=1,.yaw=PI},1.f/60);
+    if(p.pos.y<2.39f) return false;
+    for(int i=0;i<110;++i) g.tick(0,{.forward=1},1.f/60);
+    if(p.pos.y>1.21f || !p.carrying) return false;
+    result="ping expiry";
+    g.tick(0,{.ping=true},.02f);
+    if(p.markTime<=0) return false;
+    for(int i=0;i<360;++i) g.tick(0,{},.02f);
+    if(p.markTime>0) return false;
+    result=std::to_string(shots)+" camera rays, 5 drop/pickups, stairs and ping passed";
     return true;
 }
 }

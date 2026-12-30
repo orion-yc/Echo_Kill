@@ -15,6 +15,8 @@ inline constexpr Block solids[] = {
     {-5.2f,-.25f,5.2f,9.5f,5.5f,5.75f},
     {-2.4f,6.0f,2.4f,7.1f,1.2f,2.25f}, {-4.8f,2,-3,4.9f,1.2f,3.3f},
     {3,2,4.8f,4.9f,1.2f,3.3f}, {3.6f,-3.8f,5,-2.4f,1.2f,6},
+    {5.09f,1.15f,5.31f,9.5f,1.2f,3.42f},
+    {5.2f,9.22f,7,9.5f,1.2f,3.42f},
     {-3.9f,-49,3.9f,-46,1.2f,4.6f}, {-3.8f,-44,-2,-41.4f,1.2f,3},
 };
 struct Mariner {
@@ -24,6 +26,8 @@ struct Mariner {
     bool carrying = false;
     bool walking = false;
     bool driving = false;
+    Vector3 mark{};
+    float markTime=0;
 };
 struct Controls {
     float forward=0, side=0, yaw=0;
@@ -42,4 +46,6 @@ struct Voyage {
 };
 Camera3D follow(const Voyage& game, int seat, float yaw, float pitch);
 bool route_check(std::string& result, std::vector<Voyage>& frames);
+bool handling_check(std::string& result);
+float deck(Vector3 pos);
 }

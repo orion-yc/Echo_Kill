@@ -68,6 +68,9 @@ int run(bool smoke) {
         bool ok=route_check(route,shots);
         log<<"route: "<<route<<std::endl;
         if(!ok) return 5;
+        ok=handling_check(route);
+        log<<"handling: "<<route<<std::endl;
+        if(!ok) return 6;
     }
     int frame=0;
     bool captured=false;
@@ -94,7 +97,8 @@ int run(bool smoke) {
             bool at_helm=me.driving;
             float course=world.course;
             world.tick(0,{float(IsKeyDown(KEY_W)-IsKeyDown(KEY_S)),float(IsKeyDown(KEY_D)-IsKeyDown(KEY_A)),
-                yaw,IsKeyPressed(KEY_E),IsKeyDown(KEY_LEFT_SHIFT)},std::min(GetFrameTime(),.05f));
+                yaw,IsKeyPressed(KEY_E),IsKeyDown(KEY_LEFT_SHIFT),IsKeyPressed(KEY_SPACE),
+                IsKeyPressed(KEY_Q)},std::min(GetFrameTime(),.05f));
             if (me.driving!=at_helm) yaw=me.driving?world.course:me.heading;
             else if (me.driving) yaw+=world.course-course;
         }
@@ -133,7 +137,7 @@ int run(bool smoke) {
             }
             DrawRectangleGradientV(0,622,1280,98,{5,11,14,0},{5,11,14,242});
             label(me.driving ? "W S  油门与倒车      A D  转向      E  靠岸" :
-                "WASD  移动      SHIFT  快走      鼠标  环顾      E  互动",35,673,17,RAYWHITE);
+                "WASD  移动    SHIFT  快走    鼠标  环顾    E  互动    空格  放下    Q  标记",35,673,17,RAYWHITE);
             label("ESC   菜单",1112,673,17,RAYWHITE);
         }
         if (smoke && frame==6) captured=capture(data);
