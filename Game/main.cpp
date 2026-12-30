@@ -151,6 +151,7 @@ int run(bool smoke) {
         address >> broker;
     }
     bool entering=false;
+    std::string lastRoom;
     bool menu=true;
     bool ledger=false;
     int buyer=0;
@@ -235,6 +236,11 @@ int run(bool smoke) {
                 if(broker.empty()) net.notice="请先在玩家目录的 relay.txt 填写中继地址";
                 else if(net.relay(broker,27078)) { menu=false; DisableCursor(); }
             }
+            if(IsKeyPressed(KEY_U)&&!lastRoom.empty()) {
+                if(lastRoom.starts_with("R")) net.relay(broker,27078,lastRoom);
+                else net.join(lastRoom,27077);
+                continue;
+            }
         }
         if (IsKeyPressed(KEY_ESCAPE)) {
             if(chart) {chart=false; continue;}
@@ -262,6 +268,7 @@ int run(bool smoke) {
                     if(broker.empty()) net.notice="未设置中继地址";
                     else net.relay(broker,27078,ip);
                 } else net.join(ip.empty()?"127.0.0.1":ip,27077);
+                if(net.mode==Session::Client) lastRoom=ip.empty()?"127.0.0.1":ip;
                 continue;
             }
         } else if(menu && !pending && (IsKeyPressed(KEY_ENTER)||(smoke && frame==4))) {
@@ -382,6 +389,7 @@ int run(bool smoke) {
                 if(available && net.mode==Session::Offline)
                     label(TextFormat("C   继续经营    第 %d 日收工",resumed.day),81,564,18,amber);
                 label(net.notice.c_str(),81,599,17,amber);
+                if(!lastRoom.empty()&&net.mode==Session::Offline) label("U  重连上个房间",350,638,18,amber);
             }
             label(pending?"ESC   /   取消":"ESC   /   退出游戏",78,638,18,RAYWHITE);
             if(smoke && frame==2) capture(data,"title.png");

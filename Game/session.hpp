@@ -6,6 +6,7 @@ namespace ek {
 class Session {
     struct Transport;
     std::unique_ptr<Transport> wire;
+    std::array<unsigned,4> ticket{};
 public:
     enum Mode { Offline, Host, Client };
     Mode mode=Offline;

@@ -62,6 +62,24 @@ int invite_test(int port){
     if(world.council.paused(15)||world.council.approved(15)||world.book.assignedBuyer!=1||
        replicas[0].book.assignedBuyer!=1) return 59;
     report<<"4 seats tied 2-2 -> host, unanimous pause, P4 changes to 3-1, resumed PASS"<<std::endl;
+    auto pump=[&](int frames){
+        for(int n=0;n<frames;n++){
+            host.poll(world); host.step(world,{},.02f);
+            for(int j=0;j<3;j++) if(clients[j].mode==Session::Client){
+                clients[j].poll(replicas[j]);
+                if(clients[j].mode==Session::Client) clients[j].step(replicas[j],{},.02f);
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+    };
+    auto& p3=world.crew[2];
+    world.parcel=p3.pos;
+    clients[1].step(replicas[1],{.use=true,.ready=0},.04f);
+    pump(8);
+    if(world.owner!=2 || !p3.carrying) return 81;
+    if(!world.book.reserve(Work::Press)) return 82;
+    world.grid.switch_to(1);
+    float z=p3.pos.z,x=p3.pos.x;
     clients[1].leave();
     for(int k=0;k<40&&host.present==15;k++) {
         host.poll(world);host.step(world,{},.02f);
@@ -69,6 +87,29 @@ int invite_test(int port){
     }
     if(host.present!=11||controller(2,host.present)!=0||world.book.jobs[2]!=Work::Repair) return 57;
     report<<"P3 repair replicated, P4 cross-edit refused; P3 exit -> P1 retains repair PASS"<<std::endl;
+    float before=world.grid.press;
+    if(!clients[1].join(host.code,port)) return 83;
+    pump(18);
+    auto& restored=replicas[1];
+    if(clients[1].seat!=2||!restored.crew[2].carrying||restored.owner!=2||
+       restored.crew[2].pos.x!=x||restored.crew[2].pos.z!=z||restored.grid.press<=before||
+       restored.council.votes[2]!=1||restored.book.parts!=0||!restored.book.running) return 84;
+    report<<"P3 same seat, position, vote, cargo and queue restored PASS"<<std::endl;
+    world.advance(50);
+    // Supply a valid overnight fixture, then transmit a still-buffered day-one request.
+    world.book.assign(3,Work::Shop);
+    if(!world.book.work()||!world.book.ship(0)||!world.book.settle()) return 85;
+    clients[1].leave();
+    if(!world.tomorrow()) return 86;
+    auto beforeJobs=world.book.jobs;
+    clients[0].step(replicas[0],{.duty=1,.ballot=2},.04f);
+    pump(12);
+    if(world.book.jobs!=beforeJobs||world.council.votes[1]!=0||world.book.day!=2) return 87;
+    if(!clients[1].join(host.code,port)) return 88;
+    pump(18);
+    if(restored.book.day!=2||restored.book.cash!=world.book.cash||
+       restored.book.receipts[0].buyer!=0||restored.owner!=2||world.council.ready) return 89;
+    report<<"day transition reconnect, late D1 ignored, one payment PASS"<<std::endl;
     host.leave();
     for(int i=0;i<40 && clients[0].mode==Session::Client;i++){
         clients[0].poll(replicas[0]);

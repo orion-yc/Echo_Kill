@@ -13,12 +13,13 @@
 #include <cmath>
 #include <cstring>
 #include <stdexcept>
+#include <random>
 
 namespace ek {
 namespace {
 using Bytes=std::vector<unsigned char>;
 using Clock=std::chrono::steady_clock;
-constexpr unsigned signature=0x3A4b4545;
+constexpr unsigned signature=0x3B4b4545;
 constexpr unsigned limit=65536;
 
 // Only named fields cross the wire. No object layout, alignment or addresses.
@@ -140,11 +141,12 @@ struct Link {
     SOCKET s=INVALID_SOCKET;
     Bytes rx,tx;
     Controls cmd{};
+    unsigned sequence=0;
     Clock::time_point last{};
     void attach(SOCKET socket) {
         close_socket(s);
         s=socket;
-        rx.clear(); tx.clear(); cmd={}; last=Clock::now();
+        rx.clear(); tx.clear(); cmd={}; sequence=0; last=Clock::now();
     }
     void queue(Packet& packet) {
         if(tx.size()>limit*2) throw std::runtime_error("slow link");
@@ -243,6 +245,16 @@ struct Session::Transport {
     Link waiting;
     bool greeting=false;
     bool registered=false;
+    struct Applicant {
+        SOCKET s=INVALID_SOCKET;
+        unsigned hello[5]{};
+        int length=0;
+        Clock::time_point start{};
+    };
+    std::array<Applicant,6> applicants{};
+    std::array<std::array<unsigned,4>,4> keys{};
+    std::array<Clock::time_point,4> expiry{};
+    bool sentHello=false;
     std::array<Link,4> links;
     bool up=false;
     float elapsed=0;
@@ -250,11 +262,15 @@ struct Session::Transport {
     ~Transport() {
         close_socket(server);
         close_socket(waiting.s);
+        for(auto& app:applicants) close_socket(app.s);
         for(auto& link:links) close_socket(link.s);
         if(up) WSACleanup();
     }
 };
-Session::Session()=default;
+Session::Session(){
+    std::random_device random;
+    for(auto& v:ticket) v=random();
+}
 Session::~Session()=default;
 void Session::leave() {
     wire.reset();
@@ -373,21 +389,68 @@ void Session::poll(Voyage& world) {
             leave(); notice="无法连接房主"; return;
         }
         if(!FD_ISSET(link.s,&writing)) return;
+        if(!wire->sentHello) {
+            Packet identity;
+            unsigned tag=signature;
+            identity.field(tag);
+            for(auto& word:ticket) identity.field(word);
+            link.tx=identity.bytes;
+            wire->sentHello=true;
+        }
+        if(!link.flush()) {leave();notice="房间握手失败";return;}
     }
     if(mode==Host) {
+        for(int i=1;i<4;++i) if(!(present&(1u<<i)) && wire->keys[i]!=std::array<unsigned,4>{}
+                && Clock::now()>=wire->expiry[i]) {
+            if(world.helm==i) {
+                world.boat={0,.62f,-7};world.helm=-1;world.speed=world.course=0;
+            }
+            if(world.owner==i) {
+                world.owner=-1;
+                world.parcel=world.crew[i].driving?Vector3{0,1.2f,-3}:world.crew[i].pos;
+            }
+            if(world.job.core==i) world.job.core=-1;
+            wire->keys[i]={};
+            world.crew[i]={};
+            world.council.votes[i]=0;
+        }
         if(wire->server!=INVALID_SOCKET) incoming=accept(wire->server,nullptr,nullptr);
         if(incoming!=INVALID_SOCKET) {
+            if(prepare(incoming)) for(auto& app:wire->applicants) if(app.s==INVALID_SOCKET) {
+                app={};
+                app.start=Clock::now();app.s=incoming;incoming=INVALID_SOCKET;break;
+            }
+            close_socket(incoming);
+        }
+        for(auto& app:wire->applicants) {
+            if(app.s==INVALID_SOCKET) continue;
+            int n=recv(app.s,reinterpret_cast<char*>(app.hello)+app.length,int(sizeof app.hello)-app.length,0);
+            if(Clock::now()-app.start>std::chrono::seconds(5)||!n||(n<0&&WSAGetLastError()!=WSAEWOULDBLOCK)) {
+                close_socket(app.s);continue;
+            }
+            if(n<0) continue;
+            app.length+=n;
+            if(app.length!=sizeof app.hello) continue;
+            std::array<unsigned,4> key{};
+            std::copy_n(app.hello+1,4,key.begin());
+            if(app.hello[0]!=signature||key==std::array<unsigned,4>{}) {close_socket(app.s);continue;}
             int index=1;
-            while(index<4 && (present&(1u<<index))) ++index;
-            if(index==4) {
+            while(index<4 && wire->keys[index]!=key) ++index;
+            bool reconnect=index!=4;
+            if(!reconnect) {
+                index=1;
+                while(index<4 && wire->keys[index]!=std::array<unsigned,4>{}) ++index;
+            }
+            if(index==4 || (present&(1u<<index))) {
                 const unsigned full[]={signature,4,4};
-                send(incoming,reinterpret_cast<const char*>(full),sizeof full,0);
-                close_socket(incoming);
-            } else if(!prepare(incoming)) close_socket(incoming);
-            else {
-                wire->links[index].attach(incoming);
+                send(app.s,reinterpret_cast<const char*>(full),sizeof full,0);
+                close_socket(app.s);
+            } else {
+                wire->keys[index]=key;
+                wire->links[index].attach(app.s);
+                app.s=INVALID_SOCKET;
                 present|=1u<<index;
-                world.crew[index].pos.x=index==1?-1.f:index==2?1.f:2.f;
+                if(!reconnect) world.crew[index].pos.x=index==1?-1.f:index==2?1.f:2.f;
             }
         }
     }
@@ -410,7 +473,11 @@ void Session::poll(Voyage& world) {
                     world=next; seat=id; present=players; notice.clear();
                 } else {
                     Controls next;
+                    unsigned sequence=0;
+                    pkt.field(sequence);
                     pkt.controls(next);
+                    if(sequence<=link.sequence || next.day!=world.book.day) return;
+                    link.sequence=sequence;
                     next.use|=link.cmd.use; next.ping|=link.cmd.ping; next.drop|=link.cmd.drop;
                     next.special|=link.cmd.special;
                     if(next.duty<0 && link.cmd.duty>=0) {next.duty=link.cmd.duty;next.day=link.cmd.day;}
@@ -430,16 +497,10 @@ void Session::poll(Voyage& world) {
         }
         link.attach(INVALID_SOCKET);
         present&=~(1u<<i);
-        if(world.helm==i) {
-            world.boat={0,.62f,-7};
-            world.helm=-1; world.speed=world.course=0;
-        }
-        if(world.owner==i) {
-            world.owner=-1;
-            world.parcel=world.crew[i].driving ? Vector3{0,1.2f,-3}:world.crew[i].pos;
-        }
-        world.crew[i]={};
-        if(world.job.core==i) world.job.core=-1;
+        wire->expiry[i]=Clock::now()+std::chrono::seconds(90);
+        world.crew[i].walking=false;
+        if(world.helm==i) world.speed=0;
+        notice="好友掉线，保留席位 90 秒";
     }
 }
 
@@ -466,6 +527,7 @@ void Session::step(Voyage& world,Controls local,float dt) {
         if(!frozen) world.tick(0,local,dt);
         for(int i=1;i<4;++i) if(present&(1u<<i)) {
             auto& cmd=wire->links[i].cmd;
+            if(cmd.day!=world.book.day) cmd={};
             if(!frozen) world.tick(i,cmd,dt);
             cmd.ping=cmd.use=cmd.drop=cmd.special=false;
             cmd.duty=cmd.ballot=cmd.ready=cmd.pause=-1;
@@ -482,7 +544,11 @@ void Session::step(Voyage& world,Controls local,float dt) {
         try {
             if(send_now) {
                 Packet packet;
-                if(mode==Client) packet.controls(local);
+                if(mode==Client) {
+                    ++link.sequence;
+                    packet.field(link.sequence);
+                    packet.controls(local);
+                }
                 else { int id=i; packet.snapshot(world,id,present); }
                 link.queue(packet);
             }
