@@ -26,6 +26,12 @@ void Painter::draw(const Voyage& g,Camera3D cam,float t,int mask) const {
     shop_model(g,t);
     wreck_model(g.grid);
     boat_model(g.boat,g.course,t);
+    if(g.tow) {
+        auto wake=Vector3Add(g.boat,{-3.85f*sinf(g.course),-.18f,3.85f*cosf(g.course)});
+        DrawCylinderEx(g.boat,wake,.048f,.048f,8,{155,129,71,255});
+        DrawCube(wake,1.62f,.6f,1.44f,{43,55,66,255});
+        DrawCube(Vector3Add(wake,{0,.64f,0}),1.27f,.69f,1.26f,{181,72,34,255});
+    }
     if(g.owner==-1) cargo({g.parcel.x,g.parcel.y+.3f,g.parcel.z});
     if(g.delivered) cargo({-.6f,2.64f,6.5f});
     for(int i=0;i<4;++i) if(mask&(1<<i)){

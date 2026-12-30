@@ -40,6 +40,10 @@ void Voyage::advance(float dt) {
     move_lift(dt);
     grid.advance((job.live?std::min(dt,job.remaining):dt)*(book.beacon?.75f:1.f),job.battery);
     if(!job.live) {
+        if(grid.recovered&&!rigAwarded) {
+            rigAwarded=true;
+            ++book.bench.salvage;
+        }
         if(book.running && grid.press>=Power::pressTime) {
             book.running=false;
             book.common+=book.improved?3:2;

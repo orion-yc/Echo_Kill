@@ -95,6 +95,9 @@ struct Voyage {
     Vector3 boat{0,.62f,-7.0f};
     float course=0, speed=0;
     int helm=-1, delivered=0;
+    int landed=0;
+    bool tow=false, rigAwarded=false;
+    void unload_rig();
     Vector3 parcel{1.6f,1.2f,-43};
     int owner=-1;
     Act target(int seat) const;
@@ -114,6 +117,7 @@ bool contract_check(std::string& result);
 bool assignment_check(std::string& report);
 bool vote_check(std::string& report);
 bool lift_check(std::string& report);
+bool tow_check(std::string& report);
 bool shop_check(std::string& report);
 bool bench_check(std::string& report);
 float deck(Vector3 pos);

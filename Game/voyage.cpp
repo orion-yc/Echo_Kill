@@ -67,6 +67,7 @@ std::string Voyage::action(int seat) const {
     if(target(seat)==Act::Bench) return book.worked?"收工改装":"排产一批";
     if(target(seat)==Act::Desk) return "轮选委托";
     if(target(seat)==Act::Signal) return book.beacon?"关闭信号灯":"开启信号灯";
+    if(target(seat)==Act::Cable && (tow||landed)) return tow?"已上拖架":"请用绞盘";
     if(target(seat)==Act::Pump) return book.pump?"水泵已修好":book.parts?"修泵用一废件":"缺少废件";
     if(target(seat)==Act::Crane && grid.feed==2) return "暂停吊机";
     if(target(seat)==Act::Press && grid.feed==1) return "暂停生产";
@@ -112,6 +113,7 @@ void Voyage::tick(int seat,Controls pad,float dt) {
     }
     if(pad.special) {
         if(Lift::inside(p.pos)) use_lift(seat,true);
+        else if(!job.live && target(seat)==Act::Cable && !tow) tow=true;
         else extra(seat);
         return;
     }
@@ -152,6 +154,7 @@ void Voyage::tick(int seat,Controls pad,float dt) {
             p.driving=true; p.zone=Zone::Skiff; p.pos=boat; helm=seat; speed=0; break;
         case Act::Dock: case Act::Land: {
             const bool home=target(seat)==Act::Dock;
+            if(home && tow) unload_rig();
             p.driving=false; p.zone=home?Zone::Yard:Zone::Wreck;
             p.pos=home?Vector3{0,1.2f,-3.7f}:Vector3{0,1.2f,-39.8f};
             p.heading=home?PI:0; helm=-1; speed=0;
@@ -176,14 +179,16 @@ void Voyage::tick(int seat,Controls pad,float dt) {
             grid.switch_to(1);
             break;
         case Act::Crane: grid.switch_to(2); break;
-        case Act::Cable: grid.secured=true; break;
+        case Act::Cable:
+            if(!tow && !landed) grid.secured=true;
+            break;
         default: break;
         }
         return;
     }
     if(p.driving) {
         course += pad.side*dt*1.48f;
-        speed += (pad.forward*(pad.forward>0 ? 8.6f:4.f)-speed)*(1-std::exp(-dt*3));
+        speed += (pad.forward*(pad.forward>0 ? tow?5.6f:8.6f:4.f)-speed)*(1-std::exp(-dt*3));
         boat.x=std::clamp(boat.x+sinf(course)*speed*dt,-25.f,25.f);
         boat.z=std::clamp(boat.z-cosf(course)*speed*dt,-36.5f,-7.f);
         p.pos=boat; p.heading=course;

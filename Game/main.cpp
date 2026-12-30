@@ -215,6 +215,9 @@ int run(bool smoke) {
         ok=bench_check(route);
         log<<"bench: "<<route<<std::endl;
         if(!ok) return 23;
+        ok=tow_check(route);
+        log<<"tow: "<<route<<std::endl;
+        if(!ok) return 24;
     }
     int frame=0;
     bool captured=false;
@@ -424,7 +427,7 @@ int run(bool smoke) {
                 me.zone==Zone::Wreck?"左侧母机：挂接或拆芯":
                 me.driving?"双灯是船坞，高桅灯是沉船":"左机生产，右机备用电，码头吊装"):
                 world.delivered ? "封箱已入库" :
-                me.driving ? (me.carrying?"沿双灯返航，靠近码头":"驶向高桅灯，靠近沉船") :
+                me.driving ? (me.carrying||world.tow?"沿双灯返航，靠近码头":"驶向高桅灯，靠近沉船") :
                 me.carrying ? (me.zone==Zone::Wreck?"搬箱回艇":"将封箱送到柜台") :
                 me.zone==Zone::Wreck ? "寻找带有批签的封箱" : "走到双灯之间，登上小艇";
             label(task,50,63,24,RAYWHITE);
@@ -432,6 +435,13 @@ int run(bool smoke) {
             if(net.mode==Session::Host) label(TextFormat("房间码  %s",net.code.c_str()),955,163,18,amber);
             power_status(ui,world.grid);
             if(world.target(viewed)==Act::Bench) bench_ui(ui,world);
+            if(!world.job.live&&world.target(viewed)==Act::Cable)
+                label(world.tow?"拖架就绪，回艇返航":"F  手摇绞盘分两趟回收",459,494,21,amber);
+            if(!world.job.live&&(world.tow||world.landed))
+                label(TextFormat("重件上岸 %d / 2    %s",world.landed,world.tow?"拖运中":""),
+                    39,179,19,amber);
+            if(me.driving) label(TextFormat("排产 %d   Q 呼叫支援",world.book.bench.queued),
+                945,354,17,RAYWHITE);
             if(world.book.beacon) {
                 label("堤灯开启    设备供电 75%",945,312,16,amber);
                 if(me.driving) {
