@@ -31,6 +31,26 @@ int invite_test(int port){
         if(i<3 && clients[i].seat!=i+1) return 53;
     }
     if(host.present!=15||clients[3].notice!="房间已满") return 54;
+    for(int k=0;k<24;k++) {
+        for(int j=0;j<3;j++) {
+            clients[j].poll(replicas[j]);
+            Controls cmd;
+            if(k==0&&j==1) {cmd.duty=2;cmd.day=1;}
+            if(k==5&&j==2) {cmd.duty=0;cmd.day=1;}
+            clients[j].step(replicas[j],cmd,.02f);
+        }
+        host.poll(world);host.step(world,{},.02f);
+        std::this_thread::sleep_for(std::chrono::milliseconds(4));
+    }
+    if(world.book.jobs[2]!=Work::Repair||world.book.jobs[0]!=Work::Salvage||
+       replicas[0].book.jobs!=world.book.jobs) return 56;
+    clients[1].leave();
+    for(int k=0;k<40&&host.present==15;k++) {
+        host.poll(world);host.step(world,{},.02f);
+        std::this_thread::sleep_for(std::chrono::milliseconds(4));
+    }
+    if(host.present!=11||controller(2,host.present)!=0||world.book.jobs[2]!=Work::Repair) return 57;
+    report<<"P3 repair replicated, P4 cross-edit refused; P3 exit -> P1 retains repair PASS"<<std::endl;
     host.leave();
     for(int i=0;i<40 && clients[0].mode==Session::Client;i++){
         clients[0].poll(replicas[0]);

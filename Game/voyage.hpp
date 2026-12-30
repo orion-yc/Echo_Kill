@@ -48,8 +48,12 @@ struct Mariner {
 struct Controls {
     float forward=0, side=0, yaw=0;
     bool use=false, run=false, drop=false, ping=false, special=false, start=false;
+    int duty=-1,day=0;
 };
+int controller(int worker,unsigned present);
+unsigned assigned_to(int seat,unsigned present);
 struct Voyage {
+    unsigned online=1;
     Ledger book;
     Power grid;
     Contract job;
@@ -73,5 +77,6 @@ bool route_check(std::string& result, std::vector<Voyage>& frames);
 bool handling_check(std::string& result);
 bool power_check(std::string& result);
 bool contract_check(std::string& result);
+bool assignment_check(std::string& report);
 float deck(Vector3 pos);
 }

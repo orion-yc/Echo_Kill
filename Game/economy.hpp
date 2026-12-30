@@ -40,7 +40,7 @@ struct Ledger {
     int passage() const;
     bool settle();
     bool assign(int worker,Work work);
-    bool reserve(Work work);
+    bool reserve(Work work,unsigned eligible=15);
     Forecast forecast() const;
     bool work();
     bool dawn();

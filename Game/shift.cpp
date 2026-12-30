@@ -12,11 +12,11 @@ bool Ledger::assign(int worker,Work work) {
     return true;
 }
 
-bool Ledger::reserve(Work work) {
+bool Ledger::reserve(Work work,unsigned eligible) {
     if(worked || (work!=Work::Press && work!=Work::Salvage)) return false;
     if(work==Work::Press && (running || parts<2)) return false;
     int which=-1;
-    for(int i=0;i<4;i++) if(!(completed&(1<<i))) {
+    for(int i=0;i<4;i++) if((eligible&(1u<<i)) && !(completed&(1<<i))) {
         if(which<0) which=i;
         if(jobs[i]==work) { which=i; break; }
     }

@@ -40,7 +40,8 @@ void ledger_ui(Font ui,const Voyage& g,int selected,bool host) {
         int x=117+i*265;
         bool fixed=(b.completed&(1<<i));
         DrawRectangle(x,384,247,63,{28,46,51,255});
-        write(TextFormat("%s  %s",fixed?"已派":TextFormat("F%d",i+1),staff[i]),x+14,405,17,muted);
+        write(TextFormat("P%d %s %s",controller(i,g.online)+1,fixed?"已派":TextFormat("F%d",i+1),staff[i]),
+              x+10,405,16,muted);
         write(duties[int(b.jobs[i])],x+160,403,21,fixed?muted:ivory);
     }
     if(b.settled) {
@@ -82,7 +83,7 @@ void ledger_ui(Font ui,const Voyage& g,int selected,bool host) {
     }
     write(host?(b.worked?"N  结束今日，进入次日    B  合上账本":
          "1 / 2 / 3  买家    F1 - F4  换岗    ENTER  开工交货    B  合上账本"):
-         "等候房主交货     B  合上账本",
+         "F1 - F4  调整负责的工位    B  合上账本",
         116,609,19,gold);
 }
 }

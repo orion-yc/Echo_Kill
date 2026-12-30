@@ -197,6 +197,9 @@ int run(bool smoke) {
         ok=inquiry_check(route);
         log<<"inquiry: "<<route<<std::endl;
         if(!ok) return 18;
+        ok=assignment_check(route);
+        log<<"team: "<<route<<std::endl;
+        if(!ok) return 19;
     }
     int frame=0;
     bool captured=false;
@@ -289,6 +292,13 @@ int run(bool smoke) {
             if(net.mode!=Session::Offline) net.step(world,{},std::min(GetFrameTime(),.05f));
         } else if(!menu && ledger && !smoke) {
             auto& book=world.book;
+            Controls plan{};
+            if(!history&&!book.worked) for(int i=0;i<4;i++) {
+                if(IsKeyPressed(KEY_F1+i)&&controller(i,net.present)==viewed) {
+                    plan.duty=i;
+                    plan.day=book.day;
+                }
+            }
             if(IsKeyPressed(KEY_TAB)) { history=!history; page=(book.day-1)/7; }
             if(history){
                 if(IsKeyPressed(KEY_LEFT)) page=std::max(0,page-1);
@@ -300,12 +310,7 @@ int run(bool smoke) {
                     continue;
                 }
                 for(int i=0;i<3;i++) if(!book.worked&&IsKeyPressed(KEY_ONE+i)) book.assignedBuyer=i;
-                for(int i=0;i<4;i++) if(IsKeyPressed(KEY_F1+i)){
-                    int old=int(book.jobs[i]);
-                    for(int n=1;n<int(Work::Count);n++)
-                        if(book.assign(i,Work((old+n)%int(Work::Count)))) break;
-                }
-                if(IsKeyPressed(KEY_ENTER) && book.work()) {
+                if(plan.duty<0 && IsKeyPressed(KEY_ENTER) && book.work()) {
                     book.ship(book.assignedBuyer);
                     book.settle();
                     writeError=!store_book(data,book);
@@ -318,7 +323,7 @@ int run(bool smoke) {
                 if(!writeError && IsKeyPressed(KEY_N)) world.tomorrow();
             }
             buyer=book.assignedBuyer;
-            net.step(world,{},std::min(GetFrameTime(),.05f));
+            net.step(world,plan,std::min(GetFrameTime(),.05f));
         } else if(!menu && !smoke) {
             auto d=GetMouseDelta();
             yaw+=d.x*.003f;

@@ -18,7 +18,7 @@ namespace ek {
 namespace {
 using Bytes=std::vector<unsigned char>;
 using Clock=std::chrono::steady_clock;
-constexpr unsigned signature=0x384b4545;
+constexpr unsigned signature=0x394b4545;
 constexpr unsigned limit=65536;
 
 // Only named fields cross the wire. No object layout, alignment or addresses.
@@ -45,7 +45,8 @@ struct Packet {
     void field(Vector3& v) { field(v.x); field(v.y); field(v.z); }
     template<typename... T> void fields(T&... values) { (field(values),...); }
     void controls(Controls& c) {
-        fields(c.forward,c.side,c.yaw,c.use,c.run,c.drop,c.ping,c.special,c.start);
+        fields(c.forward,c.side,c.yaw,c.use,c.run,c.drop,c.ping,c.special,c.start,c.duty,c.day);
+        if(c.duty<-1||c.duty>3) throw std::runtime_error("duty");
         c.forward=std::clamp(c.forward,-1.f,1.f);
         c.side=std::clamp(c.side,-1.f,1.f);
     }
@@ -56,6 +57,7 @@ struct Packet {
         auto& j=g.job;
         fields(j.live,j.ended,j.extended,j.battery,j.order,j.cash,j.wall,j.core,j.remaining);
         ledger(g.book);
+        g.online=mask;
         if(slot<1||slot>3||mask>15||!(mask&1)||!(mask&(1u<<slot))||
            g.helm<-1||g.helm>3||g.owner<-2||g.owner>3) throw std::runtime_error("seat");
         for(auto& p:g.crew) {
@@ -403,6 +405,7 @@ void Session::poll(Voyage& world) {
                     pkt.controls(next);
                     next.use|=link.cmd.use; next.ping|=link.cmd.ping; next.drop|=link.cmd.drop;
                     next.special|=link.cmd.special;
+                    if(next.duty<0 && link.cmd.duty>=0) {next.duty=link.cmd.duty;next.day=link.cmd.day;}
                     next.start=false;
                     link.cmd=next;
                 }
@@ -428,6 +431,7 @@ void Session::poll(Voyage& world) {
 }
 
 void Session::step(Voyage& world,Controls local,float dt) {
+    world.online=present;
     if(mode==Offline) {
         world.tick(0,local,dt);
         world.advance(dt);
@@ -440,11 +444,12 @@ void Session::step(Voyage& world,Controls local,float dt) {
             auto& cmd=wire->links[i].cmd;
             world.tick(i,cmd,dt);
             cmd.ping=cmd.use=cmd.drop=cmd.special=false;
+            cmd.duty=-1;
         }
         world.advance(dt);
     }
     wire->elapsed+=dt;
-    bool send_now=wire->elapsed>=.032f || local.use||local.drop||local.ping||local.special;
+    bool send_now=wire->elapsed>=.032f || local.use||local.drop||local.ping||local.special||local.duty>=0;
     if(send_now) wire->elapsed=0;
     for(int i=0;i<4;++i) {
         auto& link=wire->links[i];

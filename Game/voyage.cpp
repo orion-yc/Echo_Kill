@@ -66,6 +66,13 @@ void Voyage::tick(int seat,Controls pad,float dt) {
     p.walking=false;
     p.markTime=std::max(0.f,p.markTime-dt);
     if(job.ended) return;
+    if(pad.duty>=0 && pad.duty<4 && pad.day==book.day && !job.live &&
+       controller(pad.duty,online)==seat) {
+        int old=int(book.jobs[pad.duty]);
+        for(int n=1;n<int(Work::Count);n++)
+            if(book.assign(pad.duty,Work((old+n)%int(Work::Count)))) break;
+        return;
+    }
     if(pad.start && seat==0 && can_begin()) { job.live=true; return; }
     if(pad.special) { extra(seat); return; }
     if(pad.ping) {
@@ -100,13 +107,13 @@ void Voyage::tick(int seat,Controls pad,float dt) {
         }
         case Act::Collect: owner=seat; p.carrying=true; break;
         case Act::Deliver:
-            if(!job.live && !book.reserve(Work::Salvage)) break;
+            if(!job.live && !book.reserve(Work::Salvage,assigned_to(seat,online))) break;
             owner=-2; p.carrying=false; ++delivered;
             if(!job.live) grid.scrap=book.parts;
             break;
         case Act::Press:
             if(!job.live && !grid.paid) {
-                if(!book.reserve(Work::Press)) break;
+                if(!book.reserve(Work::Press,assigned_to(seat,online))) break;
                 grid.scrap=book.parts+2;
             }
             grid.switch_to(1);
