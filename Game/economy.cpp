@@ -1,4 +1,5 @@
 #include "economy.hpp"
+#include "trace.hpp"
 #include <algorithm>
 
 namespace ek {
@@ -16,7 +17,9 @@ Offer Ledger::quote(int buyer) const {
     if(buyer==0) o.defense=2;
     if(buyer==1) {o.heat=2; o.nextWave=1;}
     if(buyer==2) {o.parts=2; o.nextCatch=1;}
-    if(day>=4 && (day+buyer)%3==0) {o.tier=2; o.pay+=9;}
+    int returning=returned_on(*this,day);
+    if(returning) apply_return(o,receipts[returning-1].buyer,buyer);
+    else if(day>=4 && (day+buyer)%3==0) {o.tier=2; o.pay+=9;}
     return o;
 }
 bool Ledger::ship(int buyer) {

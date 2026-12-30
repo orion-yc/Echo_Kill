@@ -1,4 +1,6 @@
 #include "trace.hpp"
+#include "archive.hpp"
+#include "portable.hpp"
 
 namespace ek {
 int returned_on(const Ledger& b,int date) {
@@ -14,6 +16,23 @@ const char* clue(int buyer) {
     if(buyer==1) return "受劫救生艇底，压着一张未署名的船票。";
     return "旧城拆船场的货箱，仍有新鲜的焊痕。";
 }
+const char* choice(int source,int buyer) {
+    static const char* labels[3][3]={
+        {"修复旧灯  堤防 +1","追查假章  加价 4 币","拆出灯芯  废件 +2"},
+        {"协助调查  风声 -2","归还货箱  加价 8 币","换取线索  废件 +3"},
+        {"递交名单  风声 -1","秘密送修  加价 5 币","重开船坞  废件 +4"}
+    };
+    return source>=0&&source<=2&&buyer>=0&&buyer<=2?labels[source][buyer]:"";
+}
+void apply_return(Offer& o,int source,int buyer) {
+    if(source<0||source>2||buyer<0||buyer>2) return;
+    constexpr int money[]={4,8,5}, scrap[]={2,3,4};
+    if(buyer==0) {
+        if(!source) ++o.defense;
+        else o.heat-=source==1?2:1;
+    } else if(buyer==1) o.pay+=money[source];
+    else o.parts+=scrap[source];
+}
 Shipment trace(const Ledger& b,int day) {
     if(day<1||day>21||day>b.day) return {};
     auto& r=b.receipts[day-1];
@@ -22,7 +41,7 @@ Shipment trace(const Ledger& b,int day) {
     batch.sourceDay=day;
     batch.code=70000+day*10+r.buyer+1;
     batch.buyer=r.buyer;
-    batch.tier=day>=4 && (day+r.buyer)%3==0 ? 2:1;
+    batch.tier=day>=4 && !returned_on(b,day) && (day+r.buyer)%3==0 ? 2:1;
     int due=4+3*((day-1)/3);
     if(returned_on(b,due)==day) batch.recovery=r.buyer+1;
     return batch;
@@ -128,6 +147,41 @@ bool return_check(std::string& report) {
         for(int d=first+1;d<=3;d++) if(trace(b,d).recovery) return false;
     }
     report="D4: 3 origins x 3 dates and no-sale routes passed";
+    return true;
+}
+bool bonus_check(std::string& report) {
+    auto dir=init_storage(true)/"Branches";
+    for(int src=0;src<3;++src) {
+        Ledger seed;
+        auto original=dir/("source-"+std::to_string(src));
+        fs::create_directories(original);
+        report="prepare branch";
+        for(int i=0;i<3;i++) {
+            if(i) seed.assign(2,Work::Salvage);
+            if(!seed.work()||!seed.ship(i?0:src)||!seed.settle()||seed.failure) return false;
+            if(i<2&&!seed.dawn()) return false;
+        }
+        if(!store_book(original,seed)) return false;
+        for(int dest=0;dest<3;dest++) {
+            Ledger b;
+            if(!restore_book(original,b)||!b.dawn()||!b.work()) return false;
+            auto offer=b.quote(dest);
+            int cash=b.cash, stock=b.parts;
+            if(!b.ship(dest)||b.ship(dest)||b.common!=0) return false;
+            if(src==1) {
+                int expected[]={15,26,19};
+                int heat[]={0,4,2};
+                report="night trader -> "+std::to_string(dest);
+                if(b.heat!=heat[dest]||offer.pay!=expected[dest]||b.cash!=cash+expected[dest]||
+                    b.parts-stock!=(dest==2?5:0)) return false;
+            }
+            if(!b.settle()||b.receipts[3].paid!=offer.pay) return false;
+            auto branch=original/("choice-"+std::to_string(dest));
+            fs::create_directories(branch);
+            if(!store_book(branch,b)||!restore_book(branch,b)||b.ship(dest)||b.settle()) return false;
+        }
+    }
+    report="9 replayed routes, trader -2 heat / +8 cash / +3 parts, one award only";
     return true;
 }
 }

@@ -18,6 +18,7 @@ void ledger_ui(Font ui,const Voyage& g,int selected,bool host) {
         b.cash,b.parts,b.common,b.refined,b.workers,b.improved?"改装机":"旧机器",b.machines),117,135,20,muted);
     static const char* buyers[]={"巡堤队","夜航商","拆船社"};
     static const char* effect[]={"堤防 +2","风声 +2   次夜潮汐 +1","废件 +2   明日打捞 +1"};
+    auto old=trace(b,returned_on(b,b.day));
     for(int i=0;i<3;i++){
         auto o=b.quote(i);
         int x=116+354*i;
@@ -27,7 +28,8 @@ void ledger_ui(Font ui,const Voyage& g,int selected,bool host) {
         write(TextFormat("%d   %s",i+1,buyers[i]),x+19,212,23,on?gold:ivory);
         write(TextFormat("%d 箱%s",o.amount,o.tier==1?"一级货":"二级货"),x+19,263,19,ivory);
         write(TextFormat("%d 币",o.pay),x+225,256,26,gold);
-        write(effect[i],x+19,317,18,muted);
+        write(effect[i],x+19,old.code?296:317,18,muted);
+        if(old.code) write(choice(old.buyer,i),x+19,329,16,gold);
     }
     auto o=b.quote(selected);
     const auto f=b.forecast();
@@ -69,9 +71,8 @@ void ledger_ui(Font ui,const Voyage& g,int selected,bool host) {
         "今日缺货，库存及门市收入已保留":gap>0?
         TextFormat("还缺 %d 箱%s，缺货时保留库存",gap,o.tier==1?"一级货":"二级货"):"库存充足，可以交货",
         116,520,19,muted);
-    auto old=trace(b,returned_on(b,b.day));
     if(old.code) {
-        write(TextFormat("旧箱 %05d  /  %s    %s    M 看港图",old.code,buyer_name(old.buyer),
+        write(TextFormat("旧箱 %05d  /  %s    %s    金额已含加价    M 看港图",old.code,buyer_name(old.buyer),
             clue(old.buyer)),116,562,17,gold);
     } else {
         write(b.canRefine?"精制可用：两箱一级换两箱二级":b.pressCount>=2?"明早解锁精制":

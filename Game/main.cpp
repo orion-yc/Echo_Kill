@@ -186,6 +186,9 @@ int run(bool smoke) {
         ok=return_check(route);
         log<<"return: "<<route<<std::endl;
         if(!ok) return 16;
+        ok=bonus_check(route);
+        log<<"bonus: "<<route<<std::endl;
+        if(!ok) return 17;
     }
     int frame=0;
     bool captured=false;
