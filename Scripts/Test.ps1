@@ -10,4 +10,11 @@ if ($test.ExitCode) { throw "Smoke test failed with exit code $($test.ExitCode)"
 $shot = Get-Item -LiteralPath "$base/UserData/Test/view.png"
 if ($shot.LastWriteTimeUtc -lt $when) { throw 'Screenshot missing or stale' }
 Get-Content -LiteralPath "$base/UserData/Test/boot.log" -Tail 2
+foreach($mode in '--save-test','--restore-test') {
+    $worker=Start-Process -FilePath $exe -ArgumentList $mode -WorkingDirectory $localTemp -WindowStyle Hidden -PassThru
+    if(!$worker.WaitForExit(12000)) { throw "Save check still running: $($worker.Id)" }
+    Write-Host "$mode PID $($worker.Id) exit $($worker.ExitCode)"
+    if ($worker.ExitCode) { throw "Save check failed: $mode" }
+}
+Get-Content -LiteralPath "$base/UserData/Test/resume.log"
 Write-Host "PASS: $($shot.FullName)"

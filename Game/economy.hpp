@@ -16,6 +16,11 @@ struct Offer {
     int pay=0, amount=2, tier=1;
     int defense=0, heat=0, parts=0, nextWave=0, nextCatch=0;
 };
+struct Receipt {
+    int day=0,buyer=-1,paid=0,cash=0,parts=0,common=0,refined=0,wall=0,heat=0,tide=0;
+    bool inspection=false;
+    std::array<Work,4> crew{};
+};
 struct Ledger {
     int day=1,cash=8,parts=2,common=0,refined=0,wall=5,heat=0;
     int waveBonus=0,salvageBonus=0,ordered=-1;
@@ -27,6 +32,7 @@ struct Ledger {
     bool worked=false, improved=false, pendingUpgrade=false, canRefine=false, running=false;
     bool settled=false,inspected=false;
     int failure=0;
+    std::array<Receipt,21> receipts{};
     bool settle();
     bool assign(int worker,Work work);
     bool reserve(Work work);

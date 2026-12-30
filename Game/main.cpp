@@ -1,6 +1,7 @@
 #include "portable.hpp"
 #include "render.hpp"
 #include "session.hpp"
+#include "archive.hpp"
 #include "raylib.h"
 #include "raymath.h"
 #include "rlgl.h"
@@ -131,6 +132,11 @@ int run(bool smoke) {
     painter.init();
     if(painter.surfaces.id==rlGetShaderIdDefault() || painter.sea.id==rlGetShaderIdDefault()) return 4;
     Voyage world;
+    Ledger resumed;
+    bool available=!smoke && restore_book(data,resumed);
+    bool writeError=false;
+    bool history=false;
+    int page=0;
     Session net;
     int viewed=0;
     bool previousHelm=false;
@@ -187,10 +193,18 @@ int run(bool smoke) {
         viewed=std::max(net.seat,0);
         bool pending=net.mode==Session::Client && net.seat<0;
         if (menu && !pending && !entering && !smoke && !online) {
+            if(available && IsKeyPressed(KEY_C)) {
+                world={}; world.book=resumed;
+                world.grid.scrap=resumed.parts; world.grid.goods=resumed.common;
+                buyer=resumed.assignedBuyer;
+                ledger=world.book.settled;
+                menu=false; history=false; yaw=0; pitch=.39f; DisableCursor();
+            }
             if(IsKeyPressed(KEY_H) && net.open(27077)) { menu=false; DisableCursor(); }
             if(IsKeyPressed(KEY_J)) { entering=true; ip.clear(); }
         }
         if (IsKeyPressed(KEY_ESCAPE)) {
+            if(history){ history=false; continue; }
             if(ledger && !world.book.failure) { ledger=false; continue; }
             ledger=false;
             if(entering) { entering=false; continue; }
@@ -222,10 +236,14 @@ int run(bool smoke) {
         const auto& me=world.crew[viewed];
         if(world.job.live || world.job.ended) ledger=false;
         else if(!menu && world.book.failure) ledger=true;
-        else if(!menu && IsKeyPressed(KEY_B)) ledger=!ledger;
+        else if(!menu && IsKeyPressed(KEY_B)) { ledger=!ledger; history=false; }
         if(!menu && ledger && !smoke) {
             auto& book=world.book;
-            if(viewed==0) {
+            if(IsKeyPressed(KEY_TAB)) { history=!history; page=(book.day-1)/7; }
+            if(history){
+                if(IsKeyPressed(KEY_LEFT)) page=std::max(0,page-1);
+                if(IsKeyPressed(KEY_RIGHT)) page=std::min((book.day-1)/7,page+1);
+            } else if(viewed==0) {
                 if(book.failure && IsKeyPressed(KEY_R)) {
                     world=Voyage{};
                     yaw=0; pitch=.39f; buyer=0;
@@ -240,8 +258,14 @@ int run(bool smoke) {
                 if(IsKeyPressed(KEY_ENTER) && book.work()) {
                     book.ship(book.assignedBuyer);
                     book.settle();
+                    writeError=!store_book(data,book);
+                    if(!writeError) { resumed=book; available=true; }
                 }
-                if(IsKeyPressed(KEY_N)) world.tomorrow();
+                if(writeError && IsKeyPressed(KEY_S)) {
+                    writeError=!store_book(data,book);
+                    if(!writeError) { resumed=book; available=true; }
+                }
+                if(!writeError && IsKeyPressed(KEY_N)) world.tomorrow();
             }
             buyer=book.assignedBuyer;
             net.step(world,{},std::min(GetFrameTime(),.05f));
@@ -286,7 +310,9 @@ int run(bool smoke) {
             } else if (!pending) {
                 label(net.mode==Session::Offline?"H  局域网开房    J  加入好友":"L   离开房间",
                     81,531,19,RAYWHITE);
-                label(net.notice.c_str(),81,580,17,amber);
+                if(available && net.mode==Session::Offline)
+                    label(TextFormat("C   继续经营    第 %d 日收工",resumed.day),81,564,18,amber);
+                label(net.notice.c_str(),81,599,17,amber);
             }
             label(pending?"ESC   /   取消":"ESC   /   退出游戏",78,638,18,RAYWHITE);
             if(smoke && frame==2) capture(data,"title.png");
@@ -318,7 +344,11 @@ int run(bool smoke) {
             if(!world.job.live&&!world.job.ended) {
                 label("B  账本",966,673,17,amber);
                 if(ledger || (smoke && frame==7)) {
-                    ledger_ui(ui,world,buyer,viewed==0);
+                    if(history) history_ui(ui,world.book,page);
+                    else {
+                        ledger_ui(ui,world,buyer,viewed==0);
+                        label(writeError?"存档失败  S 重试":"TAB  查账",966,610,17,amber);
+                    }
                     if(smoke) capture(data,"orders.png");
                 }
             }
@@ -338,6 +368,8 @@ int run(bool smoke) {
 }
 int main(int argc,char** argv) {
     try {
+        if(argc==2 && std::string(argv[1])=="--save-test") return ek::save_test(false);
+        if(argc==2 && std::string(argv[1])=="--restore-test") return ek::save_test(true);
         if(argc==4 && std::string(argv[1])=="--room-test")
             return ek::room_test(argv[2],std::stoi(argv[3]));
         return ek::run(argc>1 && std::string(argv[1])=="--smoke");

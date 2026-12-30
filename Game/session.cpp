@@ -2,7 +2,10 @@
 #define NOGDI
 #include <winsock2.h>
 #include <ws2tcpip.h>
+#include <windows.h>
 #include "session.hpp"
+#include "archive.hpp"
+#include <fstream>
 #include <algorithm>
 #include <bit>
 #include <chrono>
@@ -14,7 +17,7 @@ namespace ek {
 namespace {
 using Bytes=std::vector<unsigned char>;
 using Clock=std::chrono::steady_clock;
-constexpr unsigned signature=0x364b4545;
+constexpr unsigned signature=0x374b4545;
 constexpr unsigned limit=65536;
 
 // Only named fields cross the wire. No object layout, alignment or addresses.
@@ -51,18 +54,7 @@ struct Packet {
         fields(grid.feed,grid.scrap,grid.goods,grid.press,grid.crane,grid.paid,grid.secured,grid.recovered);
         auto& j=g.job;
         fields(j.live,j.ended,j.extended,j.battery,j.order,j.cash,j.wall,j.core,j.remaining);
-        auto& b=g.book;
-        fields(b.day,b.cash,b.parts,b.common,b.refined,b.wall,b.heat,b.waveBonus,
-               b.salvageBonus,b.ordered,b.nextWave,b.nextCatch,b.machines);
-        if(b.day<1||b.day>21||b.ordered<-1||b.ordered>2) throw std::runtime_error("ledger");
-        fields(b.completed,b.pressCount,b.assignedBuyer,b.worked,b.improved,b.pendingUpgrade,b.canRefine,b.running);
-        fields(b.settled,b.inspected,b.failure);
-        if(b.assignedBuyer<0||b.assignedBuyer>2) throw std::runtime_error("buyer");
-        for(auto& job:b.jobs) {
-            int i=int(job); field(i);
-            if(i<0||i>=int(Work::Count)) throw std::runtime_error("work");
-            job=Work(i);
-        }
+        ledger(g.book);
         if(slot<1||slot>3||mask>15||!(mask&1)||!(mask&(1u<<slot))||
            g.helm<-1||g.helm>3||g.owner<-2||g.owner>3) throw std::runtime_error("seat");
         for(auto& p:g.crew) {
@@ -70,6 +62,27 @@ struct Packet {
             fields(p.pos,z,p.heading,p.carrying,p.walking,p.driving,p.mark,p.markTime);
             if(z<0||z>2) throw std::runtime_error("zone");
             p.zone=Zone(z);
+        }
+    }
+    void duties(std::array<Work,4>& jobs) {
+        for(auto& job:jobs) {
+            int i=int(job); field(i);
+            if(i<0||i>=int(Work::Count)) throw std::runtime_error("work");
+            job=Work(i);
+        }
+    }
+    void ledger(Ledger& b) {
+        fields(b.day,b.cash,b.parts,b.common,b.refined,b.wall,b.heat,b.waveBonus,
+               b.salvageBonus,b.ordered,b.nextWave,b.nextCatch,b.machines);
+        if(b.day<1||b.day>21||b.ordered<-1||b.ordered>2) throw std::runtime_error("ledger");
+        fields(b.completed,b.pressCount,b.assignedBuyer,b.worked,b.improved,b.pendingUpgrade,b.canRefine,b.running);
+        fields(b.settled,b.inspected,b.failure);
+        if(b.assignedBuyer<0||b.assignedBuyer>2) throw std::runtime_error("buyer");
+        duties(b.jobs);
+        for(auto& r:b.receipts) {
+            fields(r.day,r.buyer,r.paid,r.cash,r.parts,r.common,r.refined,r.wall,r.heat,r.tide,r.inspection);
+            duties(r.crew);
+            if(r.day<0||r.day>21||r.buyer<-1||r.buyer>2) throw std::runtime_error("receipt");
         }
     }
 };
@@ -135,6 +148,54 @@ struct Link {
         return Clock::now()-last<std::chrono::seconds(10);
     }
 };
+}
+
+static unsigned checksum(const Bytes& data) {
+    unsigned sum=2166136261u;
+    for(auto byte:data) sum=(sum^byte)*16777619u;
+    return sum;
+}
+
+static bool parse_book(const std::filesystem::path& file, Ledger& b) {
+    try {
+        if(!std::filesystem::is_regular_file(file)||std::filesystem::file_size(file)>limit) return false;
+        std::ifstream in(file,std::ios::binary);
+        unsigned header[3]{};
+        if(!in.read(reinterpret_cast<char*>(header),sizeof header) ||
+           header[0]!=0x4b424b45 || header[1]!=1) return false;
+        Bytes contents((std::istreambuf_iterator<char>(in)),{});
+        if(contents.empty()||checksum(contents)!=header[2]) return false;
+        Packet packet{std::move(contents),0,true};
+        Ledger loaded;
+        packet.ledger(loaded);
+        if(packet.cursor!=packet.bytes.size()||!loaded.settled||!loaded.worked||loaded.running||
+           loaded.receipts[loaded.day-1].day!=loaded.day) return false;
+        b=loaded;
+        return true;
+    } catch(const std::exception&) { return false; }
+}
+
+bool restore_book(const std::filesystem::path& root, Ledger& b) {
+    return parse_book(root/"campaign.ek",b);
+}
+
+bool store_book(const std::filesystem::path& root,const Ledger& b) {
+    try {
+        if(!b.settled) return false;
+        Packet packet;
+        Ledger copy=b;
+        packet.ledger(copy);
+        const unsigned header[]={0x4b424b45u,1u,checksum(packet.bytes)};
+        auto tmp=root/"campaign.tmp", target=root/"campaign.ek";
+        std::ofstream out(tmp,std::ios::binary|std::ios::trunc);
+        out.write(reinterpret_cast<const char*>(header),sizeof header);
+        out.write(reinterpret_cast<const char*>(packet.bytes.data()),packet.bytes.size());
+        out.close();
+        Ledger check;
+        if(!out || !parse_book(tmp,check)) return false;
+        return MoveFileExW(tmp.c_str(),target.c_str(),
+            MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH)!=0;
+    } catch(const std::exception&) { return false; }
 }
 
 struct Session::Transport {

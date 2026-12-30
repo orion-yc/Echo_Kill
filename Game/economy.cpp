@@ -44,6 +44,8 @@ bool Ledger::settle() {
     settled=true;
     failure=cash<0?1:wall<=0?2:0;
     if(!failure && day==7 && cash<60) failure=3;
+    receipts.at(day-1)={day,ordered,ordered<0?0:quote(ordered).pay,cash,parts,common,
+                        refined,wall,heat,swell(),inspected,jobs};
     return true;
 }
 
