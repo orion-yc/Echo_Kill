@@ -43,6 +43,7 @@ bool Ledger::settle() {
     if(inspected) heat=0;
     settled=true;
     failure=cash<0?1:wall<=0?2:0;
+    if(!failure && day==7 && cash<60) failure=3;
     return true;
 }
 
@@ -64,6 +65,37 @@ bool night_check(std::string& report) {
             b.wall!=(h>=4?7:8)||b.cash!=balance||b.failure!=(balance<0?1:0)) return false;
     }
     report="night 1: 13/7, 23/5, 16/5; heat=3,4,5 cash=-1,0,1 passed";
+    return true;
+}
+
+bool week_check(std::string& report) {
+    constexpr int bids[]={2,0,2,0,0,2,0};
+    constexpr int tides[]={1,2,1,2,2,2,3};
+    constexpr int ends[]={0,3,1,2};
+    std::string record;
+    for(int route=0;route<4;route++) {
+        Ledger b;
+        for(int d=0;d<7;d++) {
+            report="week "+std::to_string(route)+" day "+std::to_string(d+1);
+            if(b.day!=d+1||b.swell()!=tides[d]) return false;
+            if(route==1 && d>=2) b.assign(1,Work::Shop);
+            if(route>=2) for(int i=0;i<4;++i) b.assign(i,route==2?Work::Salvage:Work::Shop);
+            if(!b.work()) return false;
+            b.ship(route==0?bids[d]:0);
+            if(!b.settle()) return false;
+            if(b.failure || d==6) break;
+            if(!b.dawn()) return false;
+        }
+        if(b.failure!=ends[route]||(!route && b.cash!=81)) return false;
+        record+=" D"+std::to_string(b.day)+":"+std::to_string(b.cash)+"/"+std::to_string(b.wall);
+        if(b.dawn()!=(route==0)) return false;
+    }
+    for(int end:{59,60}) {
+        Ledger b;
+        b.day=7;b.cash=end+7;b.worked=true;
+        if(!b.settle()||b.dawn()!=(end==60)) return false;
+    }
+    report="renew/short/broke/flood"+record+"; 59/60 checked";
     return true;
 }
 

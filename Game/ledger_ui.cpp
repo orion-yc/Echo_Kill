@@ -1,4 +1,5 @@
 #include "render.hpp"
+#include <algorithm>
 
 namespace ek {
 void ledger_ui(Font ui,const Voyage& g,int selected,bool host) {
@@ -45,8 +46,10 @@ void ledger_ui(Font ui,const Voyage& g,int selected,bool host) {
         write(b.ordered>=0?TextFormat("已交付：%s   +%d 币",buyers[b.ordered],b.quote(b.ordered).pay):
               "今日缺货，库存及门市收入已保留",116,517,19,muted);
         write(TextFormat("夜末余款 %d 币    堤防 %d    风声 %d",b.cash,b.wall,b.heat),116,557,19,ivory);
-        write(b.failure==1?"现金不足，作坊破产":b.failure==2?"堤防失守":host?
-            "N  进入次日    B  合上账本":"等待房主换日",116,609,19,gold);
+        const char* loss[]={"","现金不足，作坊破产","堤防失守","余款不足 60 币，未能续租"};
+        write(b.failure?TextFormat("%s    /    %s",loss[std::clamp(b.failure,0,3)],
+            host?"R  重新开局":"等待房主重开"):host?
+            (b.day==7?"续租成功    N  进入第二周":"N  进入次日    B  合上账本"):"等待房主换日",116,609,19,gold);
         return;
     }
     const char* problem=nullptr;

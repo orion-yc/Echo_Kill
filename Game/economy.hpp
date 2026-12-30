@@ -41,4 +41,5 @@ bool market_check(std::string& report);
 bool work_check(std::string& report);
 bool growth_check(std::string& report);
 bool night_check(std::string& report);
+bool week_check(std::string& report);
 }

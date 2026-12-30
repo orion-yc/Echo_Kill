@@ -168,6 +168,9 @@ int run(bool smoke) {
         ok=night_check(route);
         log<<"night: "<<route<<std::endl;
         if(!ok) return 13;
+        ok=week_check(route);
+        log<<"week: "<<route<<std::endl;
+        if(!ok) return 14;
     }
     int frame=0;
     bool captured=false;
@@ -188,7 +191,8 @@ int run(bool smoke) {
             if(IsKeyPressed(KEY_J)) { entering=true; ip.clear(); }
         }
         if (IsKeyPressed(KEY_ESCAPE)) {
-            if(ledger) { ledger=false; continue; }
+            if(ledger && !world.book.failure) { ledger=false; continue; }
+            ledger=false;
             if(entering) { entering=false; continue; }
             if(pending) { net.leave(); continue; }
             if(menu) break;
@@ -217,10 +221,16 @@ int run(bool smoke) {
         }
         const auto& me=world.crew[viewed];
         if(world.job.live || world.job.ended) ledger=false;
+        else if(!menu && world.book.failure) ledger=true;
         else if(!menu && IsKeyPressed(KEY_B)) ledger=!ledger;
         if(!menu && ledger && !smoke) {
             auto& book=world.book;
             if(viewed==0) {
+                if(book.failure && IsKeyPressed(KEY_R)) {
+                    world=Voyage{};
+                    yaw=0; pitch=.39f; buyer=0;
+                    continue;
+                }
                 for(int i=0;i<3;i++) if(!book.worked&&IsKeyPressed(KEY_ONE+i)) book.assignedBuyer=i;
                 for(int i=0;i<4;i++) if(IsKeyPressed(KEY_F1+i)){
                     int old=int(book.jobs[i]);
