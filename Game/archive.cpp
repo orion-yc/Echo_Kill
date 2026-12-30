@@ -1,10 +1,100 @@
 #include "archive.hpp"
 #include "portable.hpp"
 #include "trace.hpp"
+#include "voyage.hpp"
 #include <fstream>
 #include <chrono>
 
 namespace ek {
+bool Profile::load(const fs::path& dir) {
+    int style=0,collection=0;
+    std::ifstream in(dir/"collection.txt");
+    if(!(in>>style>>collection)||style<1||style>3||collection<0||collection>63)return false;
+    sign=style;codex=collection;return true;
+}
+bool Profile::unlock(const fs::path& dir,const Ledger& b) {
+    if(b.stage!=3||!b.route) return false;
+    int items=b.codex|(1<<(b.route-1));
+    if(b.bench.explored) items|=8;
+    if(b.mother==3) items|=16;
+    if(b.witness) items|=32;
+    if(sign==b.route && (codex&items)==items)return true;
+    auto tmp=dir/"collection.tmp";
+    std::ofstream out(tmp,std::ios::trunc);
+    out<<b.route<<' '<<(items|codex)<<'\n';out.close();
+    if(!out)return false;
+    std::error_code err;
+    fs::rename(tmp,dir/"collection.txt",err);
+    if(err)return false;
+    sign=b.route;codex|=items;
+    return true;
+}
+bool Profile::start(Voyage& g,int port) const {
+    if(port<0||port>2||(port&&!sign))return false;
+    auto mask=g.online;
+    g=Voyage{};g.online=mask;
+    auto& b=g.book;
+    b.sign=sign;b.codex=codex;b.port=port;
+    if(port==1){b.assignedBuyer=1;g.council.votes.fill(1);}
+    return true;
+}
+bool retry_week(Voyage& g,const fs::path& dir){
+    auto& b=g.book;
+    if(!b.failure) return false;
+    int week=(b.day-1)/7+1;
+    if(week==1) {
+        Profile start{b.sign,b.codex};
+        return start.start(g,b.port);
+    }
+    Voyage recovered;recovered.online=g.online;
+    if(!restore_book(dir/("week-"+std::to_string(week)),recovered.book) ||
+        recovered.book.day!=(week-1)*7 || recovered.book.port!=b.port) return false;
+    for(int i=0;i<recovered.book.day;i++) {
+        auto& old=recovered.book.receipts[i];
+        if(old.cash!=b.receipts[i].cash||old.buyer!=b.receipts[i].buyer)return false;
+    }
+    if(!recovered.tomorrow()) return false;
+    g=recovered;
+    return true;
+}
+bool cycle_check(std::string& report) {
+    auto root=init_storage(true);
+    auto dir=root/"Cycle";
+    fs::create_directories(dir);
+    report="unlocks";
+    Ledger win;
+    Profile profile;
+    Voyage w;
+    if(profile.start(w,1)||!restore_book(root/"Votes"/"ending-3",win)||
+       !profile.unlock(dir,win)) return false;
+    Profile reload;
+    if(!reload.load(dir)||!reload.start(w,1)||w.book.quote(0).amount||w.book.cash!=8||
+       w.book.parts!=2||w.book.common||w.book.mother||w.book.sign!=3||!(w.book.codex&4))return false;
+    if(!reload.start(w,2)||w.book.quote(1).tier!=3||!w.book.work()||!w.book.ship(1)) return false;
+    report="week retry";
+    reload.start(w,0);
+    constexpr int bids[]={2,0,2,0,0,2,0};
+    for(int d=1;d<=7;d++) {
+        report="week retry fixture, day "+std::to_string(d);
+        if(!w.book.work()||!w.book.ship(bids[d-1])||!w.book.settle()||w.book.failure)return false;
+        if(d<7&&!w.tomorrow())return false;
+    }
+    int funds=w.book.cash;
+    report="checkpoint write";
+    if(!store_book(dir,w.book)||!w.tomorrow())return false;
+    w.decision(1);w.decision(1);w.decision(1);w.file_result();
+    w.book.wall=1;w.book.jobs.fill(Work::Shop);
+    report="D8 retry after flood";
+    if(!w.book.work()||!w.book.settle()||!w.book.failure||!retry_week(w,dir))return false;
+    if(w.book.day!=8||w.book.cash!=funds||!w.job.live||w.book.receipts[7].day)return false;
+    report="D15 retry after no available route";
+    auto failed=root/"Votes"/"0";
+    if(!restore_book(failed,w.book)||w.book.failure!=4||!retry_week(w,failed))return false;
+    if(w.book.day!=15||w.book.failure||!w.book.expanded()||w.book.receipts[14].day||
+        w.book.receipts[13].day!=14||w.book.cash!=w.book.receipts[13].cash)return false;
+    report="D8/D15 retry, collection retained, island and hospital ship reset inventory";
+    return true;
+}
 int recovery_test() {
     auto base=init_storage(true);
     auto dir=base/("Recovery-"+std::to_string(std::chrono::system_clock::now().time_since_epoch().count()));

@@ -16,7 +16,7 @@ void Council::apply(unsigned present,int seat,const Controls& c,Ledger& b) {
     if(!(bit&present)||c.day!=b.day) return;
     if(c.pause>=0) pause=c.pause ? (pause|bit):(pause&~bit);
     if(b.worked&&!b.final_vote()) return;
-    auto allowed=b.final_vote()?b.routes():7u;
+    auto allowed=b.final_vote()?b.routes():b.port==1?6u:7u;
     if(!allowed) return;
     for(auto& vote:votes) if(vote<0||vote>=3||!(allowed&(1u<<vote))) vote=std::countr_zero(allowed);
     if(c.ready==0) ready&=~bit;

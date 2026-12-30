@@ -37,6 +37,7 @@ struct Workshop {
     bool remove(int station,int socket,bool afterWork);
 };
 struct Ledger {
+    int port=0, sign=0, codex=0;
     int reputation=0, shadow=0, assisted=0, route=0, stage=0;
     bool witness=false;
     int credit() const;

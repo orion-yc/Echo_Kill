@@ -86,7 +86,7 @@ Shipment trace(const Ledger& b,int day) {
     batch.sourceDay=day;
     batch.code=70000+day*10+r.buyer+1;
     batch.buyer=r.buyer;
-    batch.tier=day>=4 && !returned_on(b,day) && (day+r.buyer)%3==0 ? 2:1;
+    batch.tier=b.port==2?3:day>=4 && !returned_on(b,day) && (day+r.buyer)%3==0 ? 2:1;
     int due=4+3*((day-1)/3);
     if(returned_on(b,due)==day) {
         batch.recovery=r.buyer+1;
@@ -171,7 +171,7 @@ void map_ui(Font ui,const Ledger& b,int selected){
     mark(TextFormat("NO. %05d",s.code),854,265,36,ink);
     mark(TextFormat("出货日   第 %02d 天",s.sourceDay),856,325,19,ink);
     mark(TextFormat("原买家   %s",buyer_name(s.buyer)),856,367,19,ink);
-    mark(TextFormat("货物     2 箱%s",s.tier==1?"一级货":"二级货"),856,410,19,ink);
+    mark(TextFormat("货物     2 箱%s",s.tier==3?"维修件":s.tier==1?"一级货":"二级货"),856,410,19,ink);
     mark(TextFormat("转手     %s",handoff_name(s.handoff)),856,453,19,ink);
     mark(TextFormat("回收     %s",site_name(s.recovery)),856,496,19,ink);
     for(int x=860;x<1132;x+=6) DrawRectangle(x,547,1+(s.code+x)%4,24,ink);

@@ -84,12 +84,13 @@ bool Ledger::dawn() {
     cash-=bench.debt;
     bench.debt=0;
     if(cash<0) failure=1;
-    canRefine=pressCount>=2;
+    canRefine=pressCount>=2 && port!=2;
     improved|=pendingUpgrade;
     pendingUpgrade=false;
     for(auto& duty:jobs) if(duty==Work::Upgrade) duty=Work::Shop;
     waveBonus=nextWave; salvageBonus=nextCatch;
     nextWave=nextCatch=completed=assignedBuyer=0;
+    if(port==1) assignedBuyer=1;
     ordered=-1;
     worked=settled=inspected=false;
     pump=verified=negotiated=false;

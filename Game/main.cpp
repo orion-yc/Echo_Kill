@@ -155,6 +155,8 @@ int run(bool smoke) {
     Ledger resumed;
     bool fallback=false;
     bool available=!smoke && restore_book(data,resumed,&fallback);
+    Profile profile;
+    if(!smoke) profile.load(data);
     bool writeError=false;
     bool history=false;
     bool chart=false;
@@ -256,6 +258,9 @@ int run(bool smoke) {
         ok=ending_check(route);
         log<<"endings: "<<route<<std::endl;
         if(!ok) return 30;
+        ok=cycle_check(route);
+        log<<"cycle: "<<route<<std::endl;
+        if(!ok) return 32;
         for(int i=1;i<=4;++i) {
             Voyage ending;
             if(!restore_book(data/"Votes"/("ending-"+std::to_string(i)),ending.book)) return 31;
@@ -277,6 +282,11 @@ int run(bool smoke) {
         viewed=std::max(net.seat,0);
         bool pending=net.mode==Session::Client && net.seat<0;
         if (menu && !pending && !entering && !smoke && !online) {
+            for(int k=0;k<3;k++) if(IsKeyPressed(KEY_ONE+k)&&profile.start(world,k)) {
+                menu=ledger=history=writeError=false;
+                yaw=0;pitch=.39f;buyer=world.book.assignedBuyer;
+                DisableCursor();
+            }
             if(available && IsKeyPressed(KEY_C)) {
                 world={}; world.book=resumed;
                 world.grid.scrap=resumed.parts; world.grid.goods=resumed.common;
@@ -414,7 +424,10 @@ int run(bool smoke) {
             } else if(viewed==0 && !world.council.paused(net.present)) {
                 if(IsKeyPressed(KEY_L)) book.transfer();
                 if(book.failure && IsKeyPressed(KEY_R)) {
-                    world=Voyage{};
+                    if(!retry_week(world,data)) {
+                        net.notice="找不到匹配的周起点，请检查备份";
+                        menu=true;ledger=false;EnableCursor();continue;
+                    }
                     yaw=0; pitch=.39f; buyer=0;
                     continue;
                 }
@@ -462,6 +475,7 @@ int run(bool smoke) {
             previousHelm=me.driving; lastCourse=world.course;
         } else if(net.mode!=Session::Offline && !pending)
             update({});
+        if(!smoke&&world.book.stage==3&&!profile.unlock(data,world.book)) net.notice="图鉴保存失败";
         BeginDrawing();
         Camera3D cam=menu ? Camera3D{{-9,4.9f+.08f*sinf(t),-13},{4,2,0},{0,1,0},52,CAMERA_PERSPECTIVE} :
             follow(world,viewed,yaw,pitch);
@@ -496,6 +510,14 @@ int run(bool smoke) {
                 if(!lastRoom.empty()&&net.mode==Session::Offline) label("U  重连上个房间",350,638,18,amber);
             }
             label(pending?"ESC   /   取消":"ESC   /   退出游戏",78,638,18,RAYWHITE);
+            if(profile.sign&&!entering&&!online) {
+                DrawRectangle(738,400,491,245,{12,24,28,239});
+                label("下一航次     /     选择港口",766,420,22,amber);
+                label("1   七号泊位",766,471,19,RAYWHITE);
+                label("2   孤岛    无巡堤队",766,510,19,RAYWHITE);
+                label("3   病船    只收维修件",766,549,19,RAYWHITE);
+                label(TextFormat("图鉴 %i / 6    招牌 %i",std::popcount(unsigned(profile.codex)),profile.sign),766,599,17,amber);
+            }
             if(smoke && frame==2) capture(data,"title.png");
         } else if(world.book.stage==3) {
             finale_ui(ui,world,viewed);

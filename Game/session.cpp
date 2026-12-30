@@ -20,7 +20,7 @@ namespace {
 using Bytes=std::vector<unsigned char>;
 using Clock=std::chrono::steady_clock;
 constexpr unsigned signature=0x3E4b4545;
-constexpr unsigned saveVersion=10;
+constexpr unsigned saveVersion=11;
 constexpr unsigned limit=65536;
 
 // Only named fields cross the wire. No object layout, alignment or addresses.
@@ -136,6 +136,10 @@ struct Packet {
         if(version>=10) {
             fields(b.reputation,b.shadow,b.assisted,b.route,b.stage,b.witness);
             if(b.route<0||b.route>3||b.stage<0||b.stage>3) throw std::runtime_error("route");
+        }
+        if(version>=11) {
+            fields(b.port,b.sign,b.codex);
+            if(b.port<0||b.port>2||b.sign<0||b.sign>3) throw std::runtime_error("port");
         }
     }
 };
@@ -300,6 +304,14 @@ bool store_book(const std::filesystem::path& root,const Ledger& b) {
         }
         auto backup=folder/("save-"+stamp+"-day-"+std::to_string(b.day)+".ek");
         if(!fs::copy_file(tmp,backup)||!parse_book(backup,check)) return false;
+        if((b.day==7||b.day==14)&&!b.failure) {
+            auto slot=root/("week-"+std::to_string(1+b.day/7));
+            fs::create_directories(slot);
+            auto next=slot/"checkpoint.tmp";
+            fs::copy_file(tmp,next,fs::copy_options::overwrite_existing);
+            if(!MoveFileExW(next.c_str(),(slot/"campaign.ek").c_str(),
+                MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH)) return false;
+        }
         return MoveFileExW(tmp.c_str(),target.c_str(),
             MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH)!=0;
     } catch(const std::exception&) { return false; }

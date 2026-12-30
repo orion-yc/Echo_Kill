@@ -37,6 +37,11 @@ void Painter::draw(const Voyage& g,Camera3D cam,float t,int mask) const {
         }
     }
     dock_model(g.grid);
+    if(g.book.sign){
+        const Color styles[]={{197,142,69,255},{84,203,169,255},{228,138,63,255},{123,111,191,255}};
+        DrawCube({0,5,-.07f},3.3f,.62f,.18f,styles[g.book.sign]);
+        for(int i=0;i<g.book.sign;++i) DrawCube({-.45f+i*.45f,5,-.185f},.18f,.36f,.08f,WHITE);
+    }
     lift_model(g.lift);
     shop_model(g,t);
     if(g.book.route==3 && ((g.book.stage==1)||(g.book.stage>=2&&!g.book.witness)))

@@ -12,7 +12,7 @@ void ledger_ui(Font ui,const Voyage& g,int selected,bool host) {
     DrawRectangle(0,0,1280,720,{3,10,14,176});
     DrawRectangle(78,45,1124,630,{13,27,32,252});
     DrawRectangle(78,45,1124,5,gold);
-    write(TextFormat("七号泊位  /  第 %02d 天",b.day),116,76,29,ivory);
+    write(TextFormat("%s  /  第 %02d 天",b.port==1?"孤岛":b.port==2?"病船":"七号泊位",b.day),116,76,29,ivory);
     write(TextFormat("今夜潮汐 %d    堤防 %d/9    风声 %d/4",b.swell(),b.wall,b.heat),695,82,22,gold);
     if(b.final_vote()) {
         const char* endings[]={"守港人","独立船厂","影子商会"};
@@ -32,8 +32,8 @@ void ledger_ui(Font ui,const Voyage& g,int selected,bool host) {
         write(g.online==1?"1-3 选择    ENTER 开始终局任务":"1-3 投票    空格 准备    全员准备后房主按 ENTER",116,555,21,ivory);
         return;
     }
-    write(TextFormat("港币 %d    废件 %d    一级货 %d    二级货 %d    工人 %d    %s %d",
-        b.cash,b.parts,b.common,b.refined,b.workers,b.improved?"改装机":"旧机器",b.machines),117,135,20,muted);
+    write(TextFormat("港币 %d    废件 %d    %s %d    二级货 %d    工人 %d    %s %d",
+        b.cash,b.parts,b.port==2?"维修件":"一级货",b.common,b.refined,b.workers,b.improved?"改装机":"旧机器",b.machines),117,135,20,muted);
     if(b.warehouse==2) write(TextFormat("常客 %s    L 备用仓 %d/2",buyer_name(b.regular),b.locker),
         848,135,17,gold);
     static const char* buyers[]={"巡堤队","夜航商","拆船社"};
@@ -45,6 +45,7 @@ void ledger_ui(Font ui,const Voyage& g,int selected,bool host) {
         bool on=i==selected;
         DrawRectangle(x,192,337,168,on?Color{54,64,60,255}:Color{25,45,52,255});
         DrawRectangle(x,192,337,3,on?gold:muted);
+        if(!o.amount) {write("孤岛没有巡堤队",x+26,243,21,muted);continue;}
         write(TextFormat("%d   %s",i+1,buyers[i]),x+19,212,23,on?gold:ivory);
         if(g.online!=1) {
             std::string marks;
@@ -52,14 +53,14 @@ void ledger_ui(Font ui,const Voyage& g,int selected,bool host) {
                 marks+="P"+std::to_string(seat+1)+((g.council.ready&(1u<<seat))?"+ ":"  ");
             write(marks.c_str(),x+158,216,14,muted);
         }
-        write(TextFormat("%d 箱%s",o.amount,o.tier==1?"一级货":"二级货"),x+19,263,19,ivory);
+        write(TextFormat("%d 箱%s",o.amount,o.tier==3?"维修件":o.tier==1?"一级货":"二级货"),x+19,263,19,ivory);
         write(TextFormat("%d 币",o.pay),x+225,256,26,gold);
         write(effect[i],x+19,old.code?296:317,18,muted);
         if(old.code) write(choice(old.buyer,i),x+19,329,16,gold);
     }
     auto o=b.quote(selected);
     const auto f=b.forecast();
-    int gap=o.amount-(o.tier==1?f.common:f.refined);
+    int gap=o.amount-(o.tier==2?f.refined:f.common);
     static const char* staff[]={"领班","铜铃","飞鱼","灯芯"};
     static const char* duties[]={"打捞","开机","门市","补堤","精制","改装"};
     for(int i=0;i<4;i++) {
@@ -80,7 +81,7 @@ void ledger_ui(Font ui,const Voyage& g,int selected,bool host) {
         write(TextFormat("夜末余款 %d 币    堤防 %d    风声 %d",b.cash,b.wall,b.heat),116,557,19,ivory);
         const char* loss[]={"","现金不足，作坊破产","堤防失守","余款不足 60 币，未能续租","未满足拔锚条件，按 K 查原因"};
         write(b.failure?TextFormat("%s    /    %s",loss[std::clamp(b.failure,0,4)],
-            host?"R  重新开局":"等待房主重开"):host?
+            host?"R  本周重试":"等待房主重开"):host?
             (b.day==7?"续租成功    N  进入第二周":"N  进入次日    B  合上账本"):"等待房主换日",116,609,19,gold);
         return;
     }
@@ -99,7 +100,7 @@ void ledger_ui(Font ui,const Voyage& g,int selected,bool host) {
     else if(f.automated) write("机械臂自动生产一批",675,515,17,gold);
     if(!problem) write(b.ordered>=0?TextFormat("今日已交付：%s",buyers[b.ordered]):b.worked?
         "今日缺货，库存及门市收入已保留":gap>0?
-        TextFormat("还缺 %d 箱%s，缺货时保留库存",gap,o.tier==1?"一级货":"二级货"):"库存充足，可以交货",
+        TextFormat("还缺 %d 箱%s，缺货时保留库存",gap,o.tier==3?"维修件":o.tier==1?"一级货":"二级货"):"库存充足，可以交货",
         116,520,19,muted);
     if(old.code) {
         write(TextFormat("旧箱 %05d  /  %s    %s    金额已含加价    M 看港图",old.code,buyer_name(old.buyer),

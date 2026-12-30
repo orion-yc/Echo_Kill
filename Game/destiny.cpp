@@ -43,6 +43,11 @@ static bool play_route(Voyage& w,int variation,std::string& report) {
         if(!b.work()) return false;
         b.ship(buyer);
         if(!b.settle()||b.settle()) return false;
+        if(d==14&&variation==0){
+            auto path=init_storage(true)/"Votes"/"0";
+            fs::create_directories(path);
+            if(!store_book(path,b))return false;
+        }
         if(d!=21&&!w.tomorrow())return false;
     }
     return true;

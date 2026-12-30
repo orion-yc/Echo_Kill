@@ -12,14 +12,15 @@ Offer Ledger::quote(int buyer) const {
     constexpr int bids[7][3]={{9,19,12},{14,17,16},{13,22,14},{15,18,19},
                               {12,24,17},{15,21,16},{18,26,21}};
     Offer o;
-    if(buyer<0||buyer>=3) return o;
+    if(buyer<0||buyer>=3||(port==1&&buyer==0)) {o.amount=0;return o;}
     o.pay=bids[(day-1)%7][buyer]+(day-1)/7*3;
     if(buyer==0) o.defense=2;
     if(buyer==1) {o.heat=2; o.nextWave=1;}
     if(buyer==2) {o.parts=2; o.nextCatch=1;}
     int returning=returned_on(*this,day);
     if(returning) apply_return(o,receipts[returning-1].buyer,buyer);
-    else if(day>=4 && (day+buyer)%3==0) {o.tier=2; o.pay+=9;}
+    else if(port!=2 && day>=4 && (day+buyer)%3==0) {o.tier=2; o.pay+=9;}
+    if(port==2) o.tier=3;
     if(buyer==0) o.pay+=std::clamp(trust(),-2,3);
     if(buyer==1) o.pay+=passage()*2;
     if(verified && forgery()==buyer) o.pay+=3;
@@ -32,7 +33,8 @@ Offer Ledger::quote(int buyer) const {
 bool Ledger::ship(int buyer) {
     if(!worked||settled||ordered!=-1||buyer<0||buyer>2) return false;
     auto o=quote(buyer);
-    int& stock=o.tier==1?common:refined;
+    if(!o.amount)return false;
+    int& stock=o.tier==2?refined:common;
     if(stock<o.amount) return false;
     stock-=o.amount;
     cash+=o.pay;
