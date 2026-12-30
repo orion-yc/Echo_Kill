@@ -7,7 +7,14 @@
 
 namespace ek {
 enum class Zone : int { Yard, Skiff, Wreck };
-enum class Act { None, Board, Dock, Land, Collect, Deliver, Press, Crane, Cable };
+enum class Act { None, Board, Dock, Land, Collect, Deliver, Press, Crane, Cable, Lift, Call };
+struct Lift {
+    float y=1.2f,goal=1.2f;
+    unsigned riders=0;
+    bool moving() const {return y!=goal;}
+    static bool inside(Vector3 p) {return p.x>=8.2f&&p.x<=11.2f&&p.z<=-2.f&&p.z>=-4.5f;}
+    static float level(int n){return 1.2f+n*4;}
+};
 struct Power {
     static constexpr float pressTime=48.f, craneTime=52.f;
     // Feed 0 is disconnected, 1 drives the press, 2 powers the dock crane.
@@ -34,6 +41,15 @@ inline constexpr Block solids[] = {
     {5.09f,1.15f,5.31f,9.5f,1.2f,3.42f},
     {5.2f,9.22f,7,9.5f,1.2f,3.42f},
     {-3.9f,-49,3.9f,-46,1.2f,4.6f}, {-3.8f,-44,-2,-41.4f,1.2f,3},
+    {7,-2,17,9.5f,4.97f,5.2f},{7,-4.5f,8.2f,-2,4.97f,5.2f},
+    {11.2f,-4.5f,17,-2,4.97f,5.2f},
+    {7,-2,17,9.5f,8.97f,9.2f},{7,-4.5f,8.2f,-2,8.97f,9.2f},
+    {11.2f,-4.5f,17,-2,8.97f,9.2f},
+    {7,-4.5f,17,9.5f,12.92f,13.2f},
+    {7,9.17f,17,9.5f,1.2f,13},{6.95f,.9f,7.16f,9.2f,1.2f,13},
+    {6.95f,-4.5f,7.16f,.9f,4.98f,13},
+    {12,3.9f,15,5.65f,5.2f,7.3f},{11.8f,5.6f,15.6f,6.8f,9.2f,10.25f},
+    {7.9f,2.1f,9.55f,3.5f,9.2f,11.2f}
 };
 struct Mariner {
     Vector3 pos{0,1.2f,4.9f};
@@ -62,6 +78,9 @@ struct Council {
 int controller(int worker,unsigned present);
 unsigned assigned_to(int seat,unsigned present);
 struct Voyage {
+    Lift lift;
+    void move_lift(float dt);
+    void use_lift(int seat,bool down);
     unsigned online=1;
     Council council;
     Ledger book;
@@ -89,5 +108,6 @@ bool power_check(std::string& result);
 bool contract_check(std::string& result);
 bool assignment_check(std::string& report);
 bool vote_check(std::string& report);
+bool lift_check(std::string& report);
 float deck(Vector3 pos);
 }

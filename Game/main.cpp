@@ -206,6 +206,9 @@ int run(bool smoke) {
         ok=vote_check(route);
         log<<"vote: "<<route<<std::endl;
         if(!ok) return 20;
+        ok=lift_check(route);
+        log<<"lift: "<<route<<std::endl;
+        if(!ok) return 21;
     }
     int frame=0;
     bool captured=false;

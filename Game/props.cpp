@@ -94,6 +94,40 @@ void worker(Vector3 p,float yaw,float walk,int seat,bool carrying) {
 
 void dock_model(const Power& grid) {
     box(0,.32f,2.5f,14,1.64f,14,blackiron);
+    box(14,.33f,2.5f,14,1.74f,14,blue);
+    for(int i=0;i<20;i++) {
+        float z=-1.5f+i*.425f+.2125f;
+        for(int j=0;j<2;++j){
+            float x=18.f+2*j,y=j?9.2f-(i+1)*.2f:1.2f+(i+1)*.2f;
+            box(x,y-.09f,z,2,.18f,.425f,blackiron);
+            box(x,y,z+(j?.17f:-.17f),2,.026f,.075f,paint);
+        }
+    }
+    box(19,5.09f,8.25f,4,.22f,2.5f,blue);
+    box(19,9.09f,-3,4,.22f,3,blue);
+    for(float x:{17.03f,18.97f,20.97f}) {
+        pipe({x,2.32f,-1.5f},{x,6.3f,7},.05f,paint);
+        pipe({x,10.3f,-1.5f},{x,6.3f,7},.05f,paint);
+        for(float z:{-1.4f,1.f,3.5f,6.9f}){
+            float h=(z+1.5f)*4/8.5f;
+            pipe({x,1.2f+h,z},{x,2.32f+h,z},.035f,zinc);
+            pipe({x,9.2f-h,z},{x,10.3f-h,z},.035f,zinc);
+        }
+    }
+    for(float x:{7.1f,16.8f}) for(float z:{-4.39f,9.2f})
+        box(x,6.52f,z,.27f,13,.27f,orange);
+    for(float h:{1.2f,5.2f,9.2f}){
+        for(int i=0;i<4;++i) {
+            box(12,h+3.58f,-2+i*3,10,.25f,.18f,blackiron);
+            box(12,h+3.41f,-2+i*3,2.25f,.08f,.13f,bulb);
+        }
+        for(float x:{8.18f,11.22f}){
+            box(x,h+1.97f,-4.25f,.1f,4,.1f,orange);
+            box(x,h+1.97f,-2.06f,.1f,4,.1f,orange);
+        }
+        box(11.22f,h+1.31f,-1.92f,.34f,.46f,.2f,paint);
+        box(11.22f,h+1.34f,-1.8f,.17f,.15f,.09f,bulb);
+    }
     for(int i=0;i<8;++i) {
         float height=(i+1)*.15f, z=1.1f+i*.375f;
         box(6.1f,1.2f+height*.5f,z+.1875f,1.78f,height,.375f,blackiron);
@@ -170,6 +204,19 @@ void dock_model(const Power& grid) {
         pipe({x,1.2f,-3.67f},{x,2,-3.67f},.064f,blackiron);
         pipe({x,2,-3.67f},{x,2.24f,-3.67f},.11f,bulb);
     }
+}
+
+void lift_model(const Lift& l) {
+    box(9.7f,l.y-.09f,-3.25f,2.96f,.18f,2.5f,blackiron);
+    box(9.7f,l.y+.008f,-2.12f,2.93f,.014f,.2f,paint);
+    for(float x:{8.27f,11.13f}) {
+        box(x,l.y+1.12f,-3.25f,.07f,.09f,2.26f,paint);
+        for(float z:{-4.33f,-2.14f}){
+            pipe({x,l.y,z},{x,l.y+1.12f,z},.04f,paint);
+            pipe({x,l.y+1.12f,z},{x,13.f,z},.023f,blackiron);
+        }
+    }
+    box(9.7f,l.y+1.12f,-4.33f,2.92f,.1f,.08f,paint);
 }
 
 void wreck_model(const Power& grid) {

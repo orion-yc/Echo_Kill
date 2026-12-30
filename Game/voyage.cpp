@@ -8,6 +8,15 @@ static float gap(Vector3 a, Vector3 b) { return std::hypot(a.x-b.x,a.z-b.z); }
 static constexpr Vector3 port{0,1.2f,-4.5f}, wreck{0,1.2f,-39}, counter{0,1.2f,6};
 
 float deck(Vector3 pos) {
+    if(pos.x>=7.f) {
+        if(pos.x>17.f) {
+            if(pos.z<-1.5f) return pos.y>7?9.2f:1.2f;
+            if(pos.z>=7.f) return 5.2f;
+            float step=std::clamp(floorf((pos.z+1.5f)/.425f)+1,0.f,20.f)*.2f;
+            return pos.x<19.f?1.2f+step:9.2f-step;
+        }
+        return Lift::level(std::clamp(int(std::round((pos.y-1.2f)*.25f)),0,2));
+    }
     return 1.2f+(pos.x>5.2f ? std::clamp(floorf((pos.z-1.1f)/.375f)+1,0.f,8.f)*.15f:0.f);
 }
 static float obstruction(Vector3 origin, Vector3 dir, float dist, float margin) {
@@ -33,7 +42,9 @@ Act Voyage::target(int seat) const {
         return Act::None;
     }
     if (p.carrying && gap(p.pos,counter)<2.1f) return Act::Deliver;
-    if (!p.carrying && owner==-1 && gap(p.pos,parcel)<1.8f && clear_path(p.pos,parcel)) return Act::Collect;
+    if (!p.carrying && owner==-1 && fabsf(p.pos.y-parcel.y)<.7f && gap(p.pos,parcel)<1.8f && clear_path(p.pos,parcel)) return Act::Collect;
+    if(Lift::inside(p.pos)) return Act::Lift;
+    if(p.pos.x>8.1f&&p.pos.x<11.3f&&p.pos.z>-2 && p.pos.z<-.4f&&fabsf(p.pos.y-lift.y)>.2f) return Act::Call;
     if (helm==-1 && gap(p.pos,boat)<4.4f) return Act::Board;
     if (p.zone==Zone::Yard && gap(p.pos,{-3,1.2f,3.5f})<1.8f && grid.press<Power::pressTime)
         return Act::Press;
@@ -45,6 +56,8 @@ Act Voyage::target(int seat) const {
 }
 
 std::string Voyage::action(int seat) const {
+    if(target(seat)==Act::Lift) return lift.moving()?"升降中":lift.y>9?"下行":"上行 F 下行";
+    if(target(seat)==Act::Call) return lift.moving()?"运行中":"召回升降机";
     if(target(seat)==Act::Crane && grid.feed==2) return "暂停吊机";
     if(target(seat)==Act::Press && grid.feed==1) return "暂停生产";
     static const char* text[]={"","登艇掌舵","靠岸回到作坊","登上沉船","搬起封箱","柜台交货",
@@ -53,10 +66,10 @@ std::string Voyage::action(int seat) const {
 }
 
 static bool can_walk(Vector3 pos,Zone where) {
-    if (where==Zone::Yard && (fabsf(pos.x)>6.75f || pos.z>9.1f || pos.z < -4.25f)) return false;
+    if (where==Zone::Yard && (pos.x< -6.75f||pos.x>20.72f || pos.z>9.1f || pos.z < -4.25f)) return false;
     if (where==Zone::Wreck && (fabsf(pos.x)>3.7f || pos.z < -48.8f || pos.z > -39.25f)) return false;
     for(auto b:solids)
-        if (b.bottom<pos.y+1.8f && b.top>pos.y && pos.x>b.left-.31f && pos.x<b.right+.31f &&
+        if (b.bottom<pos.y+1.8f && b.top>pos.y+.02f && pos.x>b.left-.31f && pos.x<b.right+.31f &&
             pos.z>b.nearZ-.31f && pos.z<b.farZ+.31f) return false;
     return true;
 }
@@ -66,6 +79,7 @@ void Voyage::tick(int seat,Controls pad,float dt) {
     p.walking=false;
     p.markTime=std::max(0.f,p.markTime-dt);
     if(job.ended) return;
+    if(lift.riders&(1u<<seat)) return;
     if(online!=1 && (council.ready&(1u<<seat))) return;
     if(pad.duty>=0 && pad.duty<4 && pad.day==book.day && !job.live &&
        controller(pad.duty,online)==seat) {
@@ -75,7 +89,11 @@ void Voyage::tick(int seat,Controls pad,float dt) {
         return;
     }
     if(pad.start && seat==0 && can_begin()) { job.live=true; return; }
-    if(pad.special) { extra(seat); return; }
+    if(pad.special) {
+        if(Lift::inside(p.pos)) use_lift(seat,true);
+        else extra(seat);
+        return;
+    }
     if(pad.ping) {
         const Vector3 origin=Vector3Add(p.pos,{0,1,0});
         const Vector3 direction{sinf(pad.yaw),0,-cosf(pad.yaw)};
@@ -86,6 +104,7 @@ void Voyage::tick(int seat,Controls pad,float dt) {
         for(float angle:{0.f,PI*.5f,-PI*.5f,PI}) {
             Vector3 where=Vector3Add(p.pos,{.79f*sinf(p.heading+angle),0,-.79f*cosf(p.heading+angle)});
             where.y=deck(where);
+            if(Lift::inside(where)||fabsf(where.y-p.pos.y)>.62f) continue;
             if(!can_walk(where,p.zone) || !clear_path(p.pos,where)) continue;
             parcel=where;
             owner=-1; p.carrying=false;
@@ -95,6 +114,7 @@ void Voyage::tick(int seat,Controls pad,float dt) {
     }
     if (pad.use) {
         switch (target(seat)) {
+        case Act::Lift: case Act::Call: use_lift(seat,false);break;
         case Act::Board:
             p.driving=true; p.zone=Zone::Skiff; p.pos=boat; helm=seat; speed=0; break;
         case Act::Dock: case Act::Land: {
@@ -137,13 +157,18 @@ void Voyage::tick(int seat,Controls pad,float dt) {
     if (Vector2LengthSqr(dir)<.01f) return;
     p.heading=pad.yaw+atan2f(dir.x,dir.y);
     float step=(p.carrying?2.6f:pad.run?5.4f:3.8f)*dt;
+    auto walk=[&](Vector3 dest){
+        dest.y=deck(dest);
+        if(fabsf(dest.y-p.pos.y)>.31f) return;
+        if(Lift::inside(dest) && (lift.moving()||fabsf(dest.y-lift.y)>.08f)) return;
+        if(can_walk(dest,p.zone)) p.pos=dest;
+    };
     Vector3 next=p.pos;
     next.x+=sinf(p.heading)*step;
-    if(can_walk(next,p.zone)) p.pos=next;
+    walk(next);
     next=p.pos;
     next.z-=cosf(p.heading)*step;
-    if(can_walk(next,p.zone)) p.pos=next;
-    p.pos.y=deck(p.pos);
+    walk(next);
     p.walking=true;
 }
 

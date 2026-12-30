@@ -37,6 +37,7 @@ void Voyage::extra(int seat) {
 
 void Voyage::advance(float dt) {
     if(job.ended || dt<=0) return;
+    move_lift(dt);
     grid.advance(job.live?std::min(dt,job.remaining):dt,job.battery);
     if(!job.live) {
         if(book.running && grid.press>=Power::pressTime) {

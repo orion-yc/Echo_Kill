@@ -56,6 +56,7 @@ struct Packet {
     }
     void snapshot(Voyage& g,int& slot,unsigned& mask) {
         fields(slot,mask,g.boat,g.course,g.speed,g.helm,g.delivered,g.parcel,g.owner);
+        fields(g.lift.y,g.lift.goal,g.lift.riders);
         auto& grid=g.grid;
         fields(grid.feed,grid.scrap,grid.goods,grid.press,grid.crane,grid.paid,grid.secured,grid.recovered);
         auto& j=g.job;
