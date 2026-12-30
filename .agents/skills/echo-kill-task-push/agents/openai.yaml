@@ -1,0 +1,3 @@
+interface:
+  display_name: "Echo_Kill 逐项提交与推送"
+  short_description: "每项任务通过验收后，用项目所有者的 Git 身份写中文提交并核实远端结果"
