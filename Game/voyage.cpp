@@ -37,9 +37,9 @@ Act Voyage::target(int seat) const {
     if (helm==-1 && gap(p.pos,boat)<4.4f) return Act::Board;
     if (p.zone==Zone::Yard && gap(p.pos,{-3,1.2f,3.5f})<1.8f && grid.press<Power::pressTime)
         return Act::Press;
-    if (p.zone==Zone::Yard && gap(p.pos,{3.65f,1.2f,-2.55f})<1.8f && !grid.recovered)
+    if (p.zone==Zone::Yard && gap(p.pos,{3.65f,1.2f,-2.55f})<1.8f && !grid.recovered && job.core==-1)
         return Act::Crane;
-    if (p.zone==Zone::Wreck && gap(p.pos,{-2,1.2f,-42.7f})<1.75f && !grid.secured)
+    if (p.zone==Zone::Wreck && gap(p.pos,{-2,1.2f,-42.7f})<1.75f && !grid.secured && job.core==-1)
         return Act::Cable;
     return Act::None;
 }
@@ -65,6 +65,9 @@ void Voyage::tick(int seat,Controls pad,float dt) {
     auto& p=crew[seat];
     p.walking=false;
     p.markTime=std::max(0.f,p.markTime-dt);
+    if(job.ended) return;
+    if(pad.start && seat==0 && can_begin()) { job.live=true; return; }
+    if(pad.special) { extra(seat); return; }
     if(pad.ping) {
         const Vector3 origin=Vector3Add(p.pos,{0,1,0});
         const Vector3 direction{sinf(pad.yaw),0,-cosf(pad.yaw)};

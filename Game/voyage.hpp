@@ -14,8 +14,14 @@ struct Power {
     float press=0, crane=0;
     bool paid=false, secured=false, recovered=false;
     void switch_to(int machine);
-    void advance(float dt);
+    void advance(float dt,bool battery=false);
 };
+struct Contract {
+    bool live=false, ended=false, extended=false, battery=false, order=false;
+    int cash=8, wall=5, core=-1;
+    float remaining=90;
+};
+enum class Secondary { None, Delay, Battery, Strip, Store };
 struct Block { float left, nearZ, right, farZ, bottom, top; };
 inline constexpr Block solids[] = {
     {-5.2f,0,-4.94f,9.4f,1.2f,5.5f}, {4.94f,0,5.2f,9.4f,1.2f,5.5f},
@@ -40,10 +46,11 @@ struct Mariner {
 };
 struct Controls {
     float forward=0, side=0, yaw=0;
-    bool use=false, run=false, drop=false, ping=false;
+    bool use=false, run=false, drop=false, ping=false, special=false, start=false;
 };
 struct Voyage {
     Power grid;
+    Contract job;
     std::array<Mariner,4> crew{};
     Vector3 boat{0,.62f,-7.0f};
     float course=0, speed=0;
@@ -51,6 +58,10 @@ struct Voyage {
     Vector3 parcel{1.6f,1.2f,-43};
     int owner=-1;
     Act target(int seat) const;
+    bool can_begin() const;
+    Secondary alternative(int seat) const;
+    void extra(int seat);
+    void advance(float dt);
     std::string action(int seat) const;
     void tick(int seat, Controls pad, float dt);
 };
@@ -58,5 +69,6 @@ Camera3D follow(const Voyage& game, int seat, float yaw, float pitch);
 bool route_check(std::string& result, std::vector<Voyage>& frames);
 bool handling_check(std::string& result);
 bool power_check(std::string& result);
+bool contract_check(std::string& result);
 float deck(Vector3 pos);
 }

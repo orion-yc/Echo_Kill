@@ -59,6 +59,44 @@ void power_status(Font ui,const Power& grid){
         grid.feed==1?"生产":grid.feed==2?"吊机":"断开"),{960,270},16,0,amber);
 }
 
+void contract_ui(Font ui,const Voyage& w,int me) {
+    const auto& j=w.job;
+    const Color gold{255,180,83,255}, panel{8,17,23,237};
+    auto text=[&](const char* s,float x,float y,int size,Color c){
+        DrawTextEx(ui,s,{x,y},float(size),1,c);
+    };
+    if (j.ended) {
+        DrawRectangle(0,0,1280,720,{4,8,12,156});
+        DrawRectangle(324,158,632,410,panel);
+        DrawRectangle(324,158,632,5,gold);
+        text("停电前的九十秒   /   收工账本",368,201,28,gold);
+        text(j.order?"巡堤队收到两箱货":"未能按时交货",368,268,25,RAYWHITE);
+        text(w.grid.recovered?"吊回完整母机":j.core==-2?"控制芯已入库":"仅保留母机铭牌",
+            368,318,24,RAYWHITE);
+        text(TextFormat("余款 %d 港币    堤防 %d    废件 %d",j.cash,j.wall,w.grid.scrap),368,383,22,gold);
+        text(TextFormat("%s   /   %s",j.extended?"已退订金":"正常期限",j.battery?"堤灯熄灭":"堤灯保留"),
+            368,425,18,RAYWHITE);
+        text(me==0?"R  重开试航      ESC  菜单":"等待房主重开      ESC  菜单",368,503,18,RAYWHITE);
+        return;
+    }
+    if(!j.live) {
+        if(!me && w.can_begin()) {
+            DrawRectangle(35,126,373,42,panel);
+            text("R   接取限时委托：停电前的九十秒",49,138,18,gold);
+        }
+        return;
+    }
+    DrawRectangle(521,26,238,46,panel);
+    text(TextFormat("余时  %03d   /   退潮",int(ceilf(j.remaining))),541,37,21,gold);
+    auto extra=w.alternative(me);
+    static const char* names[]={"","退订金 4 币，延期 18 秒","启用备用电池，堤防 -2",
+                                "拆下控制芯，放弃整机","将控制芯交回柜台"};
+    if(extra!=Secondary::None) {
+        DrawRectangle(457,495,368,44,panel);
+        text(TextFormat("F    %s",names[int(extra)]),474,506,20,gold);
+    }
+}
+
 bool capture(const fs::path& dir,const char* name="view.png") {
     rlDrawRenderBatchActive();
     Image shot = LoadImageFromScreen();
@@ -113,6 +151,9 @@ int run(bool smoke) {
         ok=power_check(route);
         log<<"power: "<<route<<std::endl;
         if(!ok) return 7;
+        ok=contract_check(route);
+        log<<"contract: "<<route<<std::endl;
+        if(!ok) return 8;
     }
     int frame=0;
     bool captured=false;
@@ -164,9 +205,15 @@ int run(bool smoke) {
             auto d=GetMouseDelta();
             yaw+=d.x*.003f;
             pitch=std::clamp(pitch+d.y*.0028f,-.3f,1.13f);
+            if(world.job.ended && viewed==0 && IsKeyPressed(KEY_R)) {
+                world=Voyage{};
+                for(int i=1;i<4;i++) world.crew[i].pos.x=i==1?-1.f:i-1.f;
+                yaw=0; pitch=.39f;
+                continue;
+            }
             net.step(world,{float(IsKeyDown(KEY_W)-IsKeyDown(KEY_S)),float(IsKeyDown(KEY_D)-IsKeyDown(KEY_A)),
                 yaw,IsKeyPressed(KEY_E),IsKeyDown(KEY_LEFT_SHIFT),IsKeyPressed(KEY_SPACE),
-                IsKeyPressed(KEY_Q)},std::min(GetFrameTime(),.05f));
+                IsKeyPressed(KEY_Q),IsKeyPressed(KEY_F),IsKeyPressed(KEY_R)},std::min(GetFrameTime(),.05f));
             if (me.driving!=previousHelm) yaw=me.driving?world.course:me.heading;
             else if (me.driving) yaw+=world.course-lastCourse;
             previousHelm=me.driving; lastCourse=world.course;
@@ -202,8 +249,11 @@ int run(bool smoke) {
         } else {
             DrawRectangleGradientH(0,0,520,126,{8,17,21,230},{8,17,21,0});
             DrawRectangle(30,33,4,58,amber);
-            label("07    /    首航回收",51,34,17,amber);
-            const char* task=world.delivered ? "封箱已入库" :
+            label(world.job.live?"07    /    停电前的九十秒":"07    /    首航回收",51,34,17,amber);
+            const char* task=world.job.live? (world.job.core==viewed?"带控制芯回柜台按 F 入库":
+                me.zone==Zone::Wreck?"左侧母机：挂接或拆芯":
+                me.driving?"双灯是船坞，高桅灯是沉船":"左机生产，右机备用电，码头吊装"):
+                world.delivered ? "封箱已入库" :
                 me.driving ? (me.carrying?"沿双灯返航，靠近码头":"驶向高桅灯，靠近沉船") :
                 me.carrying ? (me.zone==Zone::Wreck?"搬箱回艇":"将封箱送到柜台") :
                 me.zone==Zone::Wreck ? "寻找带有批签的封箱" : "走到双灯之间，登上小艇";
@@ -220,6 +270,7 @@ int run(bool smoke) {
             label(me.driving ? "W S  油门与倒车      A D  转向      E  靠岸" :
                 "WASD  移动    SHIFT  快走    鼠标  环顾    E  互动    空格  放下    Q  标记",35,673,17,RAYWHITE);
             label("ESC   菜单",1112,673,17,RAYWHITE);
+            contract_ui(ui,world,viewed);
         }
         if (smoke && frame==6) captured=capture(data);
         if (smoke && frame>=8)

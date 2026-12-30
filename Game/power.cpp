@@ -1,7 +1,51 @@
 #include "voyage.hpp"
 #include <algorithm>
+#include <cmath>
 
 namespace ek {
+bool Voyage::can_begin() const {
+    auto p=crew[0].pos;
+    return !job.live&&!job.ended&&!grid.paid&&!grid.secured&&!grid.feed&&
+        !delivered && owner==-1 && std::hypot(p.x,p.z-6)<2.1f;
+}
+
+Secondary Voyage::alternative(int seat) const {
+    if(!job.live) return Secondary::None;
+    const auto& p=crew[seat];
+    if (p.zone==Zone::Yard && std::hypot(p.pos.x,p.pos.z-6)<2.1f) {
+        if(job.core==seat) return Secondary::Store;
+        if(!job.extended) return Secondary::Delay;
+    }
+    if (p.zone==Zone::Yard && std::hypot(p.pos.x-3,p.pos.z-3.5f)<1.8f &&
+        !job.battery && job.core==-1 && !grid.recovered) return Secondary::Battery;
+    if (target(seat)==Act::Cable) return Secondary::Strip;
+    return Secondary::None;
+}
+
+void Voyage::extra(int seat) {
+    switch(alternative(seat)) {
+    case Secondary::Delay: job.extended=true; job.cash-=4; job.remaining+=18; break;
+    case Secondary::Battery: job.battery=true; job.wall-=2; break;
+    case Secondary::Strip:
+        job.core=seat;
+        if(grid.feed==2) grid.feed=0;
+        break;
+    case Secondary::Store: job.core=-2; break;
+    default: break;
+    }
+}
+
+void Voyage::advance(float dt) {
+    if(job.ended || dt<=0) return;
+    grid.advance(job.live?std::min(dt,job.remaining):dt,job.battery);
+    if(!job.live) return;
+    job.remaining=std::max(0.f,job.remaining-dt);
+    if(job.remaining>0) return;
+    job.live=false; job.ended=true; job.order=grid.goods>=2;
+    if(job.order) { grid.goods-=2; job.cash+=9; job.wall+=2; }
+    else { if(!job.extended) job.cash-=4; job.wall--; }
+    grid.feed=0;
+}
 void Power::switch_to(int machine) {
     if(machine==feed) { feed=0; return; }
     if(machine==1) {
@@ -14,14 +58,15 @@ void Power::switch_to(int machine) {
     } else if(machine!=2 || recovered) return;
     feed=machine;
 }
-void Power::advance(float dt) {
+void Power::advance(float dt,bool battery) {
     if(dt<=0) return;
     if(feed==1 && paid && press<pressTime) {
         press=std::min(pressTime,press+dt);
         if(press>=pressTime) { goods+=2; feed=0; }
-    } else if(feed==2 && secured && !recovered) {
+    }
+    if((feed==2||battery) && secured && !recovered) {
         crane=std::min(craneTime,crane+dt);
-        if(crane>=craneTime) { recovered=true; feed=0; }
+        if(crane>=craneTime) { recovered=true; if(feed==2) feed=0; }
     }
 }
 
@@ -56,6 +101,45 @@ bool power_check(std::string& result) {
     empty.scrap=1; empty.switch_to(1); empty.advance(60);
     if(empty.paid||empty.scrap!=1||empty.goods) return false;
     result="64 switches, 120s idle, 2 scrap -> 2 goods and one recovery";
+    return true;
+}
+bool contract_check(std::string& result) {
+    for(int path=0;path<5;path++) {
+        result="route "+std::to_string(path);
+        Voyage w;
+        auto& j=w.job;
+        w.tick(0,{.start=true},.016f);
+        if(!j.live || j.remaining!=90) return false;
+        // Known station placements isolate the order, crane and timer rules.
+        auto station=[&](int seat,Vector3 pos,bool extra=false) {
+            auto& p=w.crew[seat];
+            p.pos=pos;
+            p.zone=pos.z<-20?Zone::Wreck:Zone::Yard;
+            w.tick(seat,{.use=!extra,.special=extra},.016f);
+        };
+        if(path==3) {
+            station(0,{0,1.2f,5},true); station(0,{0,1.2f,5},true);
+            if(j.remaining!=108 || j.cash!=4) return false;
+        }
+        if(path!=1) station(0,{-2,1.2f,3.5f});
+        if(path==4) station(2,{2,1.2f,3.5f},true);
+        if(path>0) station(1,{-1,1.2f,-42.7f},path==2);
+        if(path==2) {
+            if(w.grid.secured||j.core!=1||w.target(1)==Act::Cable) return false;
+            station(1,{0,1.2f,5},true);
+        }
+        if(path==1) station(0,{2.6f,1.2f,-2.6f});
+        w.advance(49);
+        if(path==3) station(0,{2.6f,1.2f,-2.6f});
+        w.advance(j.remaining-.1f);
+        if(!j.live||j.ended) return false;
+        w.advance(.25f);
+        w.advance(120);
+        const int cash[]={17,4,17,13,17}, walls[]={7,4,7,7,5};
+        if(!j.ended||j.live||j.order!=(path!=1)||j.cash!=cash[path]||j.wall!=walls[path]||
+           w.grid.recovered!=(path==1||path>=3)||(j.core==-2)!=(path==2)||w.grid.goods!=0) return false;
+    }
+    result="order 17/7, crane 4/4, core 17/7, extended 13/7, battery 17/5 (cash/wall)";
     return true;
 }
 }
