@@ -20,5 +20,6 @@
 | 全量重编译到指定版本 | `.\Scripts\Build.ps1 -Clean -Version Dev` |
 | 编译后进行隐藏窗口实机渲染测试 | `.\Scripts\Test.ps1` |
 | 复测已有程序 | `.\Scripts\Test.ps1 -NoBuild -Version Dev` |
+| 全量打包并从中文路径两次启动 | `.\Scripts\Package.ps1 -Version Dev` |
 
 默认输出 `Builds/Dev/Echo_Kill.exe`。使用 `Esc` 退出。玩家和测试数据分别在程序旁的 `UserData/Player` 和 `UserData/Test`。不要将 `UserData` 放进分发包。
