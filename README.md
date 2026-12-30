@@ -49,3 +49,5 @@
 游戏在收工时自动保存到程序旁的 `UserData/Player/campaign.ek`，标题按 C 继续，N 进入次日。开新局后的第一次收工将替换当前存档。在账本里用 Tab 查看每天的交易和工位，方向键左右切换周次。运行 `Scripts/Test.ps1` 只写入 `UserData/Test`。
 
 重连：好友短暂掉线时房主保留席位 90 秒。在同一客户端的标题页按 U 可重连上个房间，席位变化后需重新准备。房主离开时，房主可用 C 恢复最近收工存档，再按 Esc、H 或 G 重新开房。
+
+恢复：收工会在 UserData/Player/Backups 下生成带时间与天数的副本。主档不可读时按 C 继续会选择最近有效备份。旧版和损坏文件在下次写入时分别保存为 legacy、damaged 前缀。手动回退前退出游戏并备份完整 UserData，再把选中的 save 文件复制为 Player/campaign.ek。

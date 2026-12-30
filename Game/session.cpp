@@ -216,8 +216,24 @@ static bool parse_book(const std::filesystem::path& file, Ledger& b) {
     } catch(const std::exception&) { return false; }
 }
 
-bool restore_book(const std::filesystem::path& root, Ledger& b) {
-    return parse_book(root/"campaign.ek",b);
+bool restore_book(const std::filesystem::path& root, Ledger& b,bool* recovered) {
+    if(recovered) *recovered=false;
+    if(parse_book(root/"campaign.ek",b)) return true;
+    namespace fs=std::filesystem;
+    try {
+        auto folder=root/"Backups";
+        if(!fs::is_directory(folder)) return false;
+        std::vector<fs::path> files;
+        for(const auto& entry:fs::directory_iterator(folder))
+            if(entry.is_regular_file() && entry.path().extension()==".ek" &&
+               entry.path().filename().string().starts_with("save-")) files.push_back(entry.path());
+        std::sort(files.rbegin(),files.rend());
+        for(auto& file:files) if(parse_book(file,b)) {
+            if(recovered) *recovered=true;
+            return true;
+        }
+    } catch(const std::exception&) {}
+    return false;
 }
 
 bool store_book(const std::filesystem::path& root,const Ledger& b) {
@@ -234,6 +250,20 @@ bool store_book(const std::filesystem::path& root,const Ledger& b) {
         out.close();
         Ledger check;
         if(!out || !parse_book(tmp,check)) return false;
+        namespace fs=std::filesystem;
+        auto folder=root/"Backups";
+        fs::create_directories(folder);
+        auto stamp=std::to_string(std::chrono::system_clock::now().time_since_epoch().count());
+        if(fs::is_regular_file(target)) {
+            unsigned prior[2]{};
+            std::ifstream previous(target,std::ios::binary);
+            previous.read(reinterpret_cast<char*>(prior),sizeof prior);
+            previous.close();
+            if(!parse_book(target,check)) fs::copy_file(target,folder/("damaged-"+stamp+".bin"));
+            else if(prior[1]<header[1]) fs::copy_file(target,folder/("legacy-"+stamp+".ek"));
+        }
+        auto backup=folder/("save-"+stamp+"-day-"+std::to_string(b.day)+".ek");
+        if(!fs::copy_file(tmp,backup)||!parse_book(backup,check)) return false;
         return MoveFileExW(tmp.c_str(),target.c_str(),
             MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH)!=0;
     } catch(const std::exception&) { return false; }

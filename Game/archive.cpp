@@ -2,8 +2,49 @@
 #include "portable.hpp"
 #include "trace.hpp"
 #include <fstream>
+#include <chrono>
 
 namespace ek {
+int recovery_test() {
+    auto base=init_storage(true);
+    auto dir=base/("Recovery-"+std::to_string(std::chrono::system_clock::now().time_since_epoch().count()));
+    fs::create_directories(dir);
+    auto file=dir/"campaign.ek";
+    fs::copy_file(base/"legacy.ek",file);
+    std::ofstream report(base/"recovery.log");
+    Ledger b;
+    bool fallback=false;
+    if(!restore_book(dir,b,&fallback)||fallback||b.day!=2||b.cash!=14||!b.pendingUpgrade||
+       b.receipts[0].buyer!=2||b.receipts[1].buyer!=1||b.pressCount!=2) return 91;
+    if(!store_book(dir,b)||!b.dawn()||!b.work()||!b.ship(0)||!b.settle()||!store_book(dir,b)) return 92;
+    int expected=b.cash;
+    std::ofstream(dir/"campaign.tmp",std::ios::binary)<<"torn file";
+    if(!restore_book(dir,b,&fallback)||fallback||b.day!=3||b.cash!=expected) return 93;
+    report<<"v1 D2 migrated, D3 survived truncated temp"<<std::endl;
+    auto damage=[](const fs::path& target){
+        std::fstream stream(target,std::ios::binary|std::ios::in|std::ios::out);
+        stream.seekp(16); stream.put(char(0xfe));
+    };
+    damage(file);
+    if(!restore_book(dir,b,&fallback)||!fallback||b.day!=3||b.cash!=expected||!b.improved) return 94;
+    bool original=false;
+    for(const auto& f:fs::directory_iterator(dir/"Backups")) {
+        std::string name=f.path().filename().string();
+        if(name.ends_with("-day-3.ek")) damage(f.path());
+        if(name.starts_with("legacy-")) {
+            std::ifstream left(f.path(),std::ios::binary),right(base/"legacy.ek",std::ios::binary);
+            original=std::string(std::istreambuf_iterator<char>(left),{})==
+                std::string(std::istreambuf_iterator<char>(right),{});
+        }
+    }
+    if(!original||!restore_book(dir,b,&fallback)||!fallback||b.day!=2||b.cash!=14||!b.pendingUpgrade) return 95;
+    if(!store_book(dir,b)) return 96;
+    for(const auto& f:fs::directory_iterator(dir/"Backups")) if(f.path().extension()==".bin") {
+        report<<"damaged D3 primary -> D3 backup -> D2 backup; original retained, corrupt bytes preserved"<<std::endl;
+        return 0;
+    }
+    return 97;
+}
 int save_test(bool read) {
     auto dir=init_storage(true);
     Ledger b;

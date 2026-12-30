@@ -135,13 +135,15 @@ int run(bool smoke) {
     if(painter.surfaces.id==rlGetShaderIdDefault() || painter.sea.id==rlGetShaderIdDefault()) return 4;
     Voyage world;
     Ledger resumed;
-    bool available=!smoke && restore_book(data,resumed);
+    bool fallback=false;
+    bool available=!smoke && restore_book(data,resumed,&fallback);
     bool writeError=false;
     bool history=false;
     bool chart=false;
     int batch=0;
     int page=0;
     Session net;
+    if(fallback) net.notice="主档不可读，已找到最近有效备份";
     int viewed=0;
     bool previousHelm=false;
     float lastCourse=0;
@@ -464,6 +466,7 @@ int main(int argc,char** argv) {
         if(argc==3&&std::string(argv[1])=="--invite-test") return ek::invite_test(std::stoi(argv[2]));
         if(argc==2 && std::string(argv[1])=="--save-test") return ek::save_test(false);
         if(argc==2 && std::string(argv[1])=="--restore-test") return ek::save_test(true);
+        if(argc==2 && std::string(argv[1])=="--recovery-test") return ek::recovery_test();
         if(argc==4 && std::string(argv[1])=="--room-test")
             return ek::room_test(argv[2],std::stoi(argv[3]));
         return ek::run(argc>1 && std::string(argv[1])=="--smoke");
