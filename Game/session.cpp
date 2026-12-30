@@ -4,6 +4,7 @@
 #include <ws2tcpip.h>
 #include <windows.h>
 #include "session.hpp"
+#include "invite.hpp"
 #include "archive.hpp"
 #include <fstream>
 #include <algorithm>
@@ -101,6 +102,29 @@ bool prepare(SOCKET s) {
     int yes=1;
     setsockopt(s,IPPROTO_TCP,TCP_NODELAY,reinterpret_cast<char*>(&yes),sizeof yes);
     return ioctlsocket(s,FIONBIO,&on)==0;
+}
+static unsigned local_address() {
+    char name[256]{};
+    if(gethostname(name,sizeof name)) return INADDR_LOOPBACK;
+    addrinfo hints{},*first=nullptr;
+    hints.ai_family=AF_INET; hints.ai_socktype=SOCK_STREAM;
+    if(getaddrinfo(name,nullptr,&hints,&first)) return INADDR_LOOPBACK;
+    unsigned candidate=INADDR_LOOPBACK;
+    for(auto* item=first;item;item=item->ai_next) {
+        auto ip=ntohl(reinterpret_cast<sockaddr_in*>(item->ai_addr)->sin_addr.s_addr);
+        if((ip>>24)==127 || (ip>>16)==0xa9fe) continue;
+        candidate=ip;
+        if((ip>>16)==0xc0a8) break;
+    }
+    freeaddrinfo(first);
+    return candidate;
+}
+static SOCKET dial(const sockaddr_in& address) {
+    SOCKET s=socket(AF_INET,SOCK_STREAM,IPPROTO_TCP);
+    if(s==INVALID_SOCKET || !prepare(s) ||
+       (connect(s,reinterpret_cast<const sockaddr*>(&address),sizeof address) && WSAGetLastError()!=WSAEWOULDBLOCK))
+        close_socket(s);
+    return s;
 }
 struct Link {
     SOCKET s=INVALID_SOCKET;
@@ -205,12 +229,17 @@ bool store_book(const std::filesystem::path& root,const Ledger& b) {
 
 struct Session::Transport {
     SOCKET server=INVALID_SOCKET;
+    sockaddr_in broker{};
+    Link waiting;
+    bool greeting=false;
+    bool registered=false;
     std::array<Link,4> links;
     bool up=false;
     float elapsed=0;
     Transport() { WSADATA info{}; up=WSAStartup(MAKEWORD(2,2),&info)==0; }
     ~Transport() {
         close_socket(server);
+        close_socket(waiting.s);
         for(auto& link:links) close_socket(link.s);
         if(up) WSACleanup();
     }
@@ -219,7 +248,7 @@ Session::Session()=default;
 Session::~Session()=default;
 void Session::leave() {
     wire.reset();
-    mode=Offline; seat=0; present=1; notice.clear();
+    mode=Offline; seat=0; present=1; notice.clear(); code.clear();
 }
 bool Session::open(int port,bool loopback) {
     leave();
@@ -232,6 +261,7 @@ bool Session::open(int port,bool loopback) {
     addr.sin_addr.s_addr=htonl(loopback?INADDR_LOOPBACK:INADDR_ANY);
     if(s==INVALID_SOCKET || !prepare(s) || bind(s,reinterpret_cast<sockaddr*>(&addr),sizeof addr) ||
        listen(s,4)) { leave(); notice="开房失败，请检查端口"; return false; }
+    code=encode_room(loopback?INADDR_LOOPBACK:local_address());
     mode=Host; notice="房间已开启";
     return true;
 }
@@ -241,16 +271,39 @@ bool Session::join(const std::string& ip,int port) {
     sockaddr_in addr{};
     addr.sin_family=AF_INET;
     addr.sin_port=htons(static_cast<unsigned short>(port));
-    if(inet_pton(AF_INET,ip.c_str(),&addr.sin_addr)!=1) {
-        leave(); notice="地址无效"; return false;
+    unsigned address=0;
+    if(decode_room(ip,address)) addr.sin_addr.s_addr=htonl(address);
+    else if(inet_pton(AF_INET,ip.c_str(),&addr.sin_addr)!=1) {
+        leave(); notice="房间码或地址无效"; return false;
     }
-    SOCKET s=socket(AF_INET,SOCK_STREAM,IPPROTO_TCP);
+    SOCKET s=dial(addr);
     wire->links[0].attach(s);
-    if(s==INVALID_SOCKET || !prepare(s) ||
-       (connect(s,reinterpret_cast<sockaddr*>(&addr),sizeof addr)!=0 && WSAGetLastError()!=WSAEWOULDBLOCK)) {
+    if(s==INVALID_SOCKET) {
         leave(); notice="无法连接房主"; return false;
     }
     mode=Client; seat=-1; notice="正在连接";
+    return true;
+}
+bool Session::relay(const std::string& address,int port,std::string invite) {
+    const bool host=invite.empty();
+    if(!host && (invite.size()!=8 || invite[0]!='R' ||
+       invite.find_first_not_of("ABCDEFGHJKLMNPQRSTUVWXYZ23456789")!=std::string::npos)) {
+        notice="中继码无效";return false;
+    }
+    if(!join(address,port)) return false;
+    code=host ? make_relay_code():invite;
+    auto& broker=wire->broker;
+    broker.sin_family=AF_INET;
+    broker.sin_port=htons(static_cast<unsigned short>(port));
+    inet_pton(AF_INET,address.c_str(),&broker.sin_addr);
+    if(host) {
+        mode=Host;
+        seat=0;
+        wire->waiting.attach(wire->links[0].s);
+        wire->links[0].s=INVALID_SOCKET;
+    }
+    wire->greeting=true;
+    notice="正在连接中继";
     return true;
 }
 bool Session::queued_use(int slot) const {
@@ -259,6 +312,46 @@ bool Session::queued_use(int slot) const {
 
 void Session::poll(Voyage& world) {
     if(mode==Offline) return;
+    SOCKET incoming=INVALID_SOCKET;
+    if(wire->broker.sin_port!=0) {
+        bool host=mode==Host;
+        auto& pending=host?wire->waiting:wire->links[0];
+        if(host && pending.s==INVALID_SOCKET && present!=15) {
+            pending.attach(dial(wire->broker));
+            wire->greeting=true; wire->registered=false;
+        }
+        if(pending.s!=INVALID_SOCKET && (host||seat<0) && (host||!wire->registered)) {
+            if(wire->greeting && pending.tx.empty()) {
+                auto hello=(host?"H":"J")+code;
+                pending.tx.assign(hello.begin(),hello.end());
+                wire->greeting=false;
+            }
+            bool failed=false;
+            if(!pending.tx.empty()) {
+                fd_set writable;
+                FD_ZERO(&writable); FD_SET(pending.s,&writable);
+                timeval instant{};
+                if(select(0,nullptr,&writable,nullptr,&instant)>0) failed=!pending.flush();
+            }
+            char answer=0;
+            if(!failed && pending.tx.empty()) {
+                int n=recv(pending.s,&answer,1,0);
+                failed=n==0||(n<0&&WSAGetLastError()!=WSAEWOULDBLOCK);
+            }
+            if(answer=='W'&&host) {wire->registered=true;notice="中继已就绪";}
+            if(answer=='K') {
+                wire->registered=true;
+                if(host) {incoming=pending.s;pending.s=INVALID_SOCKET;}
+                else pending.last=Clock::now();
+            }
+            if(failed||answer=='N'||answer=='F'||(!wire->registered&&Clock::now()-pending.last>std::chrono::seconds(6))) {
+                leave();
+                notice=answer=='F'?"房间已满":answer=='N'?"房间码无效":"中继连接中断";
+                return;
+            }
+            if(!host && !wire->registered) return;
+        }
+    }
     if(mode==Client && seat<0) {
         auto& link=wire->links[0];
         fd_set writing,errors;
@@ -272,11 +365,15 @@ void Session::poll(Voyage& world) {
         if(!FD_ISSET(link.s,&writing)) return;
     }
     if(mode==Host) {
-        SOCKET incoming=accept(wire->server,nullptr,nullptr);
+        if(wire->server!=INVALID_SOCKET) incoming=accept(wire->server,nullptr,nullptr);
         if(incoming!=INVALID_SOCKET) {
             int index=1;
             while(index<4 && (present&(1u<<index))) ++index;
-            if(index==4 || !prepare(incoming)) close_socket(incoming);
+            if(index==4) {
+                const unsigned full[]={signature,4,4};
+                send(incoming,reinterpret_cast<const char*>(full),sizeof full,0);
+                close_socket(incoming);
+            } else if(!prepare(incoming)) close_socket(incoming);
             else {
                 wire->links[index].attach(incoming);
                 present|=1u<<index;
@@ -287,10 +384,14 @@ void Session::poll(Voyage& world) {
     for(int i=0;i<4;++i) {
         auto& link=wire->links[i];
         if(link.s==INVALID_SOCKET) continue;
-        bool ok=false;
+        bool ok=false,full=false;
         try {
             ok=link.read([&](Packet& pkt){
                 if(mode==Client) {
+                    if(pkt.bytes.size()==4) {
+                        unsigned status=0; pkt.field(status); full=status==4;
+                        throw std::runtime_error("room refused");
+                    }
                     Voyage next;
                     int id=0;
                     unsigned players=0;
@@ -309,7 +410,7 @@ void Session::poll(Voyage& world) {
         } catch(const std::runtime_error&) {}
         if(ok) continue;
         if(mode==Client) {
-            leave(); notice="已断开连接"; return;
+            leave(); notice=full?"房间已满":"已断开连接"; return;
         }
         link.attach(INVALID_SOCKET);
         present&=~(1u<<i);

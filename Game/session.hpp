@@ -12,12 +12,14 @@ public:
     int seat=0;
     unsigned present=1;
     std::string notice;
+    std::string code;
     Session();
     ~Session();
     Session(const Session&)=delete;
     Session& operator=(const Session&)=delete;
     bool open(int port, bool loopback=false);
     bool join(const std::string& ip,int port);
+    bool relay(const std::string& address,int port,std::string invite={});
     void leave();
     void poll(Voyage& world);
     void step(Voyage& world,Controls local,float dt);

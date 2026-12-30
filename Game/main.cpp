@@ -3,6 +3,7 @@
 #include "session.hpp"
 #include "archive.hpp"
 #include "trace.hpp"
+#include "invite.hpp"
 #include "raylib.h"
 #include "raymath.h"
 #include "rlgl.h"
@@ -144,7 +145,11 @@ int run(bool smoke) {
     int viewed=0;
     bool previousHelm=false;
     float lastCourse=0;
-    std::string ip;
+    std::string ip,broker;
+    if(!smoke) {
+        std::ifstream address(data/"relay.txt");
+        address >> broker;
+    }
     bool entering=false;
     bool menu=true;
     bool ledger=false;
@@ -216,7 +221,14 @@ int run(bool smoke) {
                 menu=false; history=false; yaw=0; pitch=.39f; DisableCursor();
             }
             if(IsKeyPressed(KEY_H) && net.open(27077)) { menu=false; DisableCursor(); }
-            if(IsKeyPressed(KEY_J)) { entering=true; ip.clear(); }
+            if(IsKeyPressed(KEY_J)) {
+                entering=true;ip.clear();
+                while(GetCharPressed()){}
+            }
+            if(IsKeyPressed(KEY_G)) {
+                if(broker.empty()) net.notice="请先在玩家目录的 relay.txt 填写中继地址";
+                else if(net.relay(broker,27078)) { menu=false; DisableCursor(); }
+            }
         }
         if (IsKeyPressed(KEY_ESCAPE)) {
             if(chart) {chart=false; continue;}
@@ -233,12 +245,17 @@ int run(bool smoke) {
             net.leave(); world={}; viewed=0; yaw=0; pending=false;
         }
         if (entering) {
-            for(int c=GetCharPressed();c;c=GetCharPressed())
-                if(ip.size()<15 && ((c>='0' && c<='9')||c=='.')) ip+=char(c);
+            for(int c=GetCharPressed();c;c=GetCharPressed()){
+                if(c>='a'&&c<='z') c-=32;
+                if(ip.size()<15 && ((c>='0' && c<='9')||c=='.'||(c>='A'&&c<='Z'))) ip+=char(c);
+            }
             if(IsKeyPressed(KEY_BACKSPACE)&&!ip.empty()) ip.pop_back();
             if(IsKeyPressed(KEY_ENTER)){
                 entering=false;
-                net.join(ip.empty()?"127.0.0.1":ip,27077);
+                if(ip.starts_with("R")){
+                    if(broker.empty()) net.notice="未设置中继地址";
+                    else net.relay(broker,27078,ip);
+                } else net.join(ip.empty()?"127.0.0.1":ip,27077);
                 continue;
             }
         } else if(menu && !pending && (IsKeyPressed(KEY_ENTER)||(smoke && frame==4))) {
@@ -335,13 +352,13 @@ int run(bool smoke) {
             label("Echo_Kill",72,236,88,RAYWHITE);
             label("锈潮作坊：七号泊位",78,352,32,{225,232,225,255});
             DrawRectangle(78,450,338,51,amber);
-            label(entering?"输入房主地址":pending?"正在连接":net.mode==Session::Offline?
+            label(entering?"房间码或房主地址":pending?"正在连接":net.mode==Session::Offline?
                 "ENTER    登上七号泊位":"ENTER    返回房间",96,463,23,{21,27,29,255});
             if (entering) {
                 label(ip.empty()?"127.0.0.1":ip.c_str(),81,522,26,amber);
                 label("ENTER   加入     ESC   取消",81,562,17,RAYWHITE);
             } else if (!pending) {
-                label(net.mode==Session::Offline?"H  局域网开房    J  加入好友":"L   离开房间",
+                label(net.mode==Session::Offline?"H  局域网开房    J  加入好友    G  中继开房":"L   离开房间",
                     81,531,19,RAYWHITE);
                 if(available && net.mode==Session::Offline)
                     label(TextFormat("C   继续经营    第 %d 日收工",resumed.day),81,564,18,amber);
@@ -362,6 +379,7 @@ int run(bool smoke) {
                 me.zone==Zone::Wreck ? "寻找带有批签的封箱" : "走到双灯之间，登上小艇";
             label(task,50,63,24,RAYWHITE);
             if(net.mode!=Session::Offline) team_status(ui,world,net.present,viewed);
+            if(net.mode==Session::Host) label(TextFormat("房间码  %s",net.code.c_str()),955,163,18,amber);
             power_status(ui,world.grid);
             auto action=world.action(viewed);
             if(!action.empty()) {
@@ -408,6 +426,9 @@ int run(bool smoke) {
 }
 int main(int argc,char** argv) {
     try {
+        if(argc==3&&std::string(argv[1])=="--relay-test") return ek::relay_service(std::stoi(argv[2]),true);
+        if(argc==2&&std::string(argv[1])=="--relay") return ek::relay_service(27078,false);
+        if(argc==3&&std::string(argv[1])=="--invite-test") return ek::invite_test(std::stoi(argv[2]));
         if(argc==2 && std::string(argv[1])=="--save-test") return ek::save_test(false);
         if(argc==2 && std::string(argv[1])=="--restore-test") return ek::save_test(true);
         if(argc==4 && std::string(argv[1])=="--room-test")

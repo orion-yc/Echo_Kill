@@ -1,11 +1,45 @@
 #include "session.hpp"
 #include "portable.hpp"
 #include "render.hpp"
+#include "invite.hpp"
 #include <chrono>
 #include <fstream>
 #include <thread>
 
 namespace ek {
+int invite_test(int port){
+    std::ofstream report(init_storage(true)/"invite.log");
+    unsigned ip=0;
+    if(!decode_room(encode_room(0xc0a8013e),ip)||ip!=0xc0a8013e||
+       decode_room("L00INVALID",ip)||decode_room("R1234567",ip)) return 50;
+    Session host;
+    std::array<Session,4> clients;
+    std::array<Voyage,4> replicas;
+    Voyage world;
+    if(host.join("bad",port)||host.notice.empty()||!host.open(port,true)) return 51;
+    for(int i=0;i<4;++i) {
+        if(!clients[i].join(host.code,port)) return 52;
+        for(int k=0;k<50;k++){
+            host.poll(world);host.step(world,{},.02f);
+            for(int j=0;j<=i;j++){
+                clients[j].poll(replicas[j]);
+                if(clients[j].mode==Session::Client) clients[j].step(replicas[j],{},.02f);
+            }
+            if(clients[i].seat>0 || clients[i].mode==Session::Offline) break;
+            std::this_thread::sleep_for(std::chrono::milliseconds(4));
+        }
+        if(i<3 && clients[i].seat!=i+1) return 53;
+    }
+    if(host.present!=15||clients[3].notice!="房间已满") return 54;
+    host.leave();
+    for(int i=0;i<40 && clients[0].mode==Session::Client;i++){
+        clients[0].poll(replicas[0]);
+        std::this_thread::sleep_for(std::chrono::milliseconds(4));
+    }
+    if(clients[0].notice!="已断开连接") return 55;
+    report<<"LAN code, invalid code, 4 joined, fifth refused, host disconnected PASS"<<std::endl;
+    return 0;
+}
 static bool room_frame(const Voyage& g, const Session& net, bool host) {
     SetConfigFlags(FLAG_WINDOW_HIDDEN|FLAG_MSAA_4X_HINT);
     InitWindow(1280,720,"Echo_Kill");
@@ -26,8 +60,9 @@ static bool room_frame(const Voyage& g, const Session& net, bool host) {
 }
 
 int room_test(const std::string& role,int port) {
-    bool host=role=="host";
-    if (!host && role!="peer") return 40;
+    bool proxy=role=="relay-host"||role=="relay-peer";
+    bool host=role=="host"||role=="relay-host";
+    if (!host && role!="peer"&&!proxy) return 40;
     std::ofstream file(init_storage(true)/(role+".log"));
     Session net;
     Voyage g;
@@ -39,13 +74,21 @@ int room_test(const std::string& role,int port) {
         if(!g.book.reserve(Work::Press)) return 48;
         g.grid.switch_to(1);
     }
-    if (!(host?net.open(port,true):net.join("127.0.0.1",port))) return 41;
-    file<<"listening or connecting "<<port<<std::endl;
+    if(proxy) {
+        auto path=init_storage(true)/"test-room.txt";
+        std::string code;
+        if(!host) {std::ifstream in(path); in>>code; if(code.empty()) return 41;}
+        if(!net.relay("127.0.0.1",port,code)) return 41;
+        if(host) {std::ofstream out(path);out<<net.code<<std::endl;}
+    } else if (!(host?net.open(port,true):net.join(encode_room(0x7f000001),port))) return 41;
+    if(!proxy||!host) file<<"listening or connecting "<<port<<std::endl;
     bool requested=false,claimed=false,boarding=false,observed=false;
     int grace=0;
     for(int i=0;i<1800;++i){
         std::this_thread::sleep_for(std::chrono::milliseconds(6));
         net.poll(g);
+        if(proxy&&host&&net.notice=="中继已就绪"&&file.tellp()==0)
+            file<<"listening or connecting "<<port<<std::endl;
         if(net.mode==Session::Offline || (host && claimed && net.present!=3)) return 42;
         Controls input{};
         if(net.present==3) {
