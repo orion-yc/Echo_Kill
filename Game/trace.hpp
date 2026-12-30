@@ -6,6 +6,9 @@ struct Shipment {
     int sourceDay=0, code=0, buyer=-1, tier=0, recovery=0, handoff=0;
 };
 Shipment trace(const Ledger& b,int day);
+int returned_on(const Ledger& b,int date);
+const char* clue(int buyer);
+bool return_check(std::string& report);
 const char* buyer_name(int id);
 const char* site_name(int id);
 const char* handoff_name(int id);

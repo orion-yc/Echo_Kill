@@ -33,7 +33,8 @@ void Painter::draw(const Voyage& g,Camera3D cam,float t,int mask) const {
     }
     EndShaderMode();
     EndMode3D();
-    int last=next_record(g.book,0,-1);
+    int last=returned_on(g.book,g.book.day);
+    if(!last) last=next_record(g.book,0,-1);
     if(last && cam.position.z>0 && cam.position.z<6.48f &&
        cam.target.z>cam.position.z && fabsf(cam.position.x)<3.5f) {
         auto shown=trace(g.book,last);

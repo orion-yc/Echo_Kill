@@ -183,6 +183,9 @@ int run(bool smoke) {
         ok=trace_check(route);
         log<<"cargo: "<<route<<std::endl;
         if(!ok) return 15;
+        ok=return_check(route);
+        log<<"return: "<<route<<std::endl;
+        if(!ok) return 16;
     }
     int frame=0;
     bool captured=false;
@@ -243,7 +246,8 @@ int run(bool smoke) {
         const auto& me=world.crew[viewed];
         if(!menu && !smoke && IsKeyPressed(KEY_M)) {
             chart=!chart;
-            batch=next_record(world.book,0,-1);
+            batch=returned_on(world.book,world.book.day);
+            if(!batch) batch=next_record(world.book,0,-1);
         }
         if(menu || world.job.ended) chart=false;
         if(world.job.live || world.job.ended) ledger=false;

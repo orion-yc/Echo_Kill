@@ -69,10 +69,16 @@ void ledger_ui(Font ui,const Voyage& g,int selected,bool host) {
         "今日缺货，库存及门市收入已保留":gap>0?
         TextFormat("还缺 %d 箱%s，缺货时保留库存",gap,o.tier==1?"一级货":"二级货"):"库存充足，可以交货",
         116,520,19,muted);
-    write(b.canRefine?"精制可用：两箱一级换两箱二级":b.pressCount>=2?"明早解锁精制":
-         TextFormat("开机 %d / 2，满两次后次日解锁精制",b.pressCount),116,562,17,muted);
-    write(b.improved?"改装生效：每次开机产三箱":b.pendingUpgrade?"改装完成，次日起增产":
-         "改装需要开工前持有 12 币",654,562,17,muted);
+    auto old=trace(b,returned_on(b,b.day));
+    if(old.code) {
+        write(TextFormat("旧箱 %05d  /  %s    %s    M 看港图",old.code,buyer_name(old.buyer),
+            clue(old.buyer)),116,562,17,gold);
+    } else {
+        write(b.canRefine?"精制可用：两箱一级换两箱二级":b.pressCount>=2?"明早解锁精制":
+             TextFormat("开机 %d / 2，满两次后次日解锁精制",b.pressCount),116,562,17,muted);
+        write(b.improved?"改装生效：每次开机产三箱":b.pendingUpgrade?"改装完成，次日起增产":
+             "改装需要开工前持有 12 币",654,562,17,muted);
+    }
     write(host?(b.worked?"N  结束今日，进入次日    B  合上账本":
          "1 / 2 / 3  买家    F1 - F4  换岗    ENTER  开工交货    B  合上账本"):
          "等候房主交货     B  合上账本",

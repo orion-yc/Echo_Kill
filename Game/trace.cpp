@@ -1,6 +1,19 @@
 #include "trace.hpp"
 
 namespace ek {
+int returned_on(const Ledger& b,int date) {
+    if(date<4||date>21||date>b.day||(date-1)%3) return 0;
+    for(int from=date-3;from<date;from++) {
+        const auto& r=b.receipts[from-1];
+        if(r.day==from && r.buyer>=0) return from;
+    }
+    return 0;
+}
+const char* clue(int buyer) {
+    if(buyer==0) return "封条还在，堤灯站却已停用三年。";
+    if(buyer==1) return "受劫救生艇底，压着一张未署名的船票。";
+    return "旧城拆船场的货箱，仍有新鲜的焊痕。";
+}
 Shipment trace(const Ledger& b,int day) {
     if(day<1||day>21||day>b.day) return {};
     auto& r=b.receipts[day-1];
@@ -10,6 +23,8 @@ Shipment trace(const Ledger& b,int day) {
     batch.code=70000+day*10+r.buyer+1;
     batch.buyer=r.buyer;
     batch.tier=day>=4 && (day+r.buyer)%3==0 ? 2:1;
+    int due=4+3*((day-1)/3);
+    if(returned_on(b,due)==day) batch.recovery=r.buyer+1;
     return batch;
 }
 const char* buyer_name(int id) {
@@ -66,6 +81,7 @@ void map_ui(Font ui,const Ledger& b,int selected){
         DrawLineEx(q,{716,457},2.5f,{102,192,185,255});
         DrawCircle(716,457,9,RAYWHITE);
         mark(site_name(s.recovery),654,481,17,RAYWHITE);
+        mark(clue(s.buyer),105,626,18,gold);
     }
     DrawRectangle(820,150,354,447,paper);
     DrawCircle(997,169,8,ink);
@@ -93,6 +109,25 @@ bool trace_check(std::string& report){
     if(first.code!=70013||first.buyer!=2||second.code!=70021||second.buyer!=0||
         second.recovery||second.handoff||next_record(b,0,-1)!=3||next_record(b,3,1)!=1) return false;
     report="3 distinct consignments, no invented handoffs, page wrap passed";
+    return true;
+}
+
+bool return_check(std::string& report) {
+    report="first successful batch in three days";
+    for(int first:{0,1,2,3}) for(int source=0;source<3;++source) {
+        Ledger b;
+        for(int d=1;d<=3;++d) {
+            b.assign(1,first && d>=first ? Work::Press:Work::Shop);
+            if(b.parts<1) b.assign(3,Work::Salvage);
+            if(!b.work()) return false;
+            if(first && d>=first && !b.ship(d==first?source:0)) return false;
+            if(!b.settle() || returned_on(b,d) || trace(b,first).recovery) return false;
+            if(!b.dawn()) return false;
+        }
+        if(returned_on(b,4)!=first||trace(b,first).recovery!=(first?source+1:0)) return false;
+        for(int d=first+1;d<=3;d++) if(trace(b,d).recovery) return false;
+    }
+    report="D4: 3 origins x 3 dates and no-sale routes passed";
     return true;
 }
 }
