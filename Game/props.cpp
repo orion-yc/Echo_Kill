@@ -92,7 +92,7 @@ void worker(Vector3 p,float yaw,float walk,int seat,bool carrying) {
     rlPopMatrix();
 }
 
-void dock_model() {
+void dock_model(const Power& grid) {
     box(0,.32f,2.5f,14,1.64f,14,blackiron);
     for(int i=0;i<8;++i) {
         float height=(i+1)*.15f, z=1.1f+i*.375f;
@@ -135,6 +135,13 @@ void dock_model() {
     box(0,4.51f,-.13f,2.6f,.12f,.15f,bulb);
     box(0,4.51f,.4f,2.6f,.12f,.15f,bulb);
     box(0,2.28f,6.56f,4.98f,.09f,1.32f,{139,92,56,255});
+    box(-2.91f,2.13f,3.5f,.24f,.71f,1.45f,blackiron);
+    for(int i=0;i<5;i++)
+        box(-2.77f,2.3f,2.99f+i*.25f,.05f,.11f,.19f,
+            grid.press>i*Power::pressTime/5.f?bulb:zinc);
+    box(-2.72f,2.05f,3.5f,.22f,.15f,.8f,grid.feed==1?bulb:orange);
+    for(int i=0;i<3;i++)
+        pipe({-3.3f,3.47f,2.45f+i},{-3.3f,3.86f+.28f*sinf(grid.press*6+i),2.45f+i},.132f,zinc);
     for(int i=-2;i<=2;++i) box(i*.48f,1.21f,-3.38f,.28f,.02f,1.92f,paint);
     for(int i=-6;i<=6;++i) {
         if(abs(i)>1) box(i,.83f,-4.53f,.94f,.41f,.1f,(i%2==0)?paint:blackiron);
@@ -142,15 +149,22 @@ void dock_model() {
     }
     box(2.9f,6,-3,5.2f,.32f,.5f,orange);
     pipe({4.28f,4.25f,-3},{1.52f,6,-3},.145f,paint);
-    for (float x:{1.f,1.2f}) pipe({x,6,-3},{x,4.19f,-3},.027f,blackiron);
-    box(1.1f,4,-3,.46f,.41f,.29f,paint);
+    float height=4.f+grid.crane/Power::craneTime;
+    for (float x:{1.f,1.2f}) pipe({x,6,-3},{x,height+.19f,-3},.027f,blackiron);
+    box(1.1f,height,-3,.46f,.41f,.29f,paint);
+    box(3.48f,2.49f,-2.89f,.28f,.59f,.7f,blackiron);
+    box(3.32f,2.5f,-2.89f,.08f,.19f,.44f,grid.feed==2?bulb:orange);
+    if(grid.recovered) {
+        box(1.1f,3.96f,-3,1.5f,1.4f,1.45f,orange);
+        pipe({1.1f,4.5f,-3},{1.1f,height,-3},.04f,blackiron);
+    }
     for (float x:{-2.1f,2.1f}) {
         pipe({x,1.2f,-3.67f},{x,2,-3.67f},.064f,blackiron);
         pipe({x,2,-3.67f},{x,2.24f,-3.67f},.11f,bulb);
     }
 }
 
-void wreck_model() {
+void wreck_model(const Power& grid) {
     box(0,.25f,-44,8,1.84f,10,orange);
     box(0,1.17f,-44,8,.06f,10,zinc);
     for (float x:{-3.88f,3.88f}) {
@@ -162,6 +176,10 @@ void wreck_model() {
     for(int i=-3;i<=3;i++) box(i,3.51f,-45.98f,.8f,.91f,.16f,i==-2?bulb:blackiron);
     pipe({1.6f,1,-45.8f},{1.6f,8.9f,-45.8f},.12f,orange);
     box(1.6f,8.95f,-45.8f,.25f,.44f,.25f,bulb);
+    if(grid.recovered) return;
+    if(grid.secured) {
+        for(float z:{-41.7f,-43.7f}) pipe({-2.9f,3,z},{-2.9f,6,-42.7f},.043f,paint);
+    }
     box(-2.9f,2.1f,-42.7f,1.8f,1.8f,2.6f,orange);
     for (int i=0;i<8;i++) box(-2.9f,2.1f,-43.9f+i*.33f,1.85f,1.82f,.088f,blackiron);
 }

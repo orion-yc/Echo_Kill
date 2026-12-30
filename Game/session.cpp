@@ -14,7 +14,7 @@ namespace ek {
 namespace {
 using Bytes=std::vector<unsigned char>;
 using Clock=std::chrono::steady_clock;
-constexpr unsigned signature=0x314b4545;
+constexpr unsigned signature=0x324b4545;
 constexpr unsigned limit=65536;
 
 // Only named fields cross the wire. No object layout, alignment or addresses.
@@ -47,6 +47,8 @@ struct Packet {
     }
     void snapshot(Voyage& g,int& slot,unsigned& mask) {
         fields(slot,mask,g.boat,g.course,g.speed,g.helm,g.delivered,g.parcel,g.owner);
+        auto& grid=g.grid;
+        fields(grid.feed,grid.scrap,grid.goods,grid.press,grid.crane,grid.paid,grid.secured,grid.recovered);
         if(slot<1||slot>3||mask>15||!(mask&1)||!(mask&(1u<<slot))||
            g.helm<-1||g.helm>3||g.owner<-2||g.owner>3) throw std::runtime_error("seat");
         for(auto& p:g.crew) {
@@ -244,6 +246,7 @@ void Session::poll(Voyage& world) {
 void Session::step(Voyage& world,Controls local,float dt) {
     if(mode==Offline) {
         world.tick(0,local,dt);
+        world.grid.advance(dt);
         return;
     }
     if(mode==Client && seat<0) return;
@@ -254,6 +257,7 @@ void Session::step(Voyage& world,Controls local,float dt) {
             world.tick(i,cmd,dt);
             cmd.ping=cmd.use=cmd.drop=false;
         }
+        world.grid.advance(dt);
     }
     wire->elapsed+=dt;
     bool send_now=wire->elapsed>=.032f || local.use||local.drop||local.ping;

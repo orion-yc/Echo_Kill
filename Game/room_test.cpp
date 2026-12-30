@@ -16,6 +16,7 @@ static bool room_frame(const Voyage& g, const Session& net, bool host) {
     BeginDrawing();
     paint.draw(g,follow(g,net.seat,0,.4f),1.4f,net.present);
     team_status(ui,g,net.present,net.seat);
+    power_status(ui,g.grid);
     bool ok=capture(init_storage(true),host?"host.png":"peer.png");
     EndDrawing();
     if(ui.texture.id!=GetFontDefault().texture.id) UnloadFont(ui);
@@ -31,6 +32,7 @@ int room_test(const std::string& role,int port) {
     Session net;
     Voyage g;
     g.parcel={-.5f,1.2f,4.15f};
+    if(host) g.grid.switch_to(1);
     if (!(host?net.open(port,true):net.join("127.0.0.1",port))) return 41;
     file<<"listening or connecting "<<port<<std::endl;
     bool requested=false,claimed=false,boarding=false,observed=false;
@@ -59,6 +61,8 @@ int room_test(const std::string& role,int port) {
                                      <<g.boat.z<<" speed="<<g.speed<<" PASS"<<std::endl;
                     observed=true;
                     if(++grace>10) {
+                        if(!g.grid.paid || g.grid.feed!=1 || g.grid.press<1 || g.grid.scrap!=0) return 47;
+                        file<<"press="<<g.grid.press<<" scrap="<<g.grid.scrap<<std::endl;
                         if(!room_frame(g,net,host)) return 46;
                         file<<"frame rendered"<<std::endl;
                         return 0;

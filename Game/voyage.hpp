@@ -6,7 +6,16 @@
 
 namespace ek {
 enum class Zone : int { Yard, Skiff, Wreck };
-enum class Act { None, Board, Dock, Land, Collect, Deliver };
+enum class Act { None, Board, Dock, Land, Collect, Deliver, Press, Crane, Cable };
+struct Power {
+    static constexpr float pressTime=48.f, craneTime=52.f;
+    // Feed 0 is disconnected, 1 drives the press, 2 powers the dock crane.
+    int feed=0, scrap=2, goods=0;
+    float press=0, crane=0;
+    bool paid=false, secured=false, recovered=false;
+    void switch_to(int machine);
+    void advance(float dt);
+};
 struct Block { float left, nearZ, right, farZ, bottom, top; };
 inline constexpr Block solids[] = {
     {-5.2f,0,-4.94f,9.4f,1.2f,5.5f}, {4.94f,0,5.2f,9.4f,1.2f,5.5f},
@@ -34,6 +43,7 @@ struct Controls {
     bool use=false, run=false, drop=false, ping=false;
 };
 struct Voyage {
+    Power grid;
     std::array<Mariner,4> crew{};
     Vector3 boat{0,.62f,-7.0f};
     float course=0, speed=0;
@@ -47,5 +57,6 @@ struct Voyage {
 Camera3D follow(const Voyage& game, int seat, float yaw, float pitch);
 bool route_check(std::string& result, std::vector<Voyage>& frames);
 bool handling_check(std::string& result);
+bool power_check(std::string& result);
 float deck(Vector3 pos);
 }

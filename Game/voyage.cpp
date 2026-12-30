@@ -35,11 +35,20 @@ Act Voyage::target(int seat) const {
     if (p.carrying && gap(p.pos,counter)<2.1f) return Act::Deliver;
     if (!p.carrying && owner==-1 && gap(p.pos,parcel)<1.8f && clear_path(p.pos,parcel)) return Act::Collect;
     if (helm==-1 && gap(p.pos,boat)<4.4f) return Act::Board;
+    if (p.zone==Zone::Yard && gap(p.pos,{-3,1.2f,3.5f})<1.8f && grid.press<Power::pressTime)
+        return Act::Press;
+    if (p.zone==Zone::Yard && gap(p.pos,{3.65f,1.2f,-2.55f})<1.8f && !grid.recovered)
+        return Act::Crane;
+    if (p.zone==Zone::Wreck && gap(p.pos,{-2,1.2f,-42.7f})<1.75f && !grid.secured)
+        return Act::Cable;
     return Act::None;
 }
 
 std::string Voyage::action(int seat) const {
-    static const char* text[]={"","登艇掌舵","靠岸回到作坊","登上沉船","搬起封箱","柜台交货"};
+    if(target(seat)==Act::Crane && grid.feed==2) return "暂停吊机";
+    if(target(seat)==Act::Press && grid.feed==1) return "暂停生产";
+    static const char* text[]={"","登艇掌舵","靠岸回到作坊","登上沉船","搬起封箱","柜台交货",
+        "生产机通电","吊机通电","挂接母机"};
     return text[int(target(seat))];
 }
 
@@ -88,6 +97,9 @@ void Voyage::tick(int seat,Controls pad,float dt) {
         }
         case Act::Collect: owner=seat; p.carrying=true; break;
         case Act::Deliver: owner=-2; p.carrying=false; ++delivered; break;
+        case Act::Press: grid.switch_to(1); break;
+        case Act::Crane: grid.switch_to(2); break;
+        case Act::Cable: grid.secured=true; break;
         default: break;
         }
         return;

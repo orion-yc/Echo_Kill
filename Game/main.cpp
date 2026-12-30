@@ -41,6 +41,24 @@ void team_status(Font ui,const Voyage& g,unsigned mask,int local) {
     }
 }
 
+void power_status(Font ui,const Power& grid){
+    const Color amber{255,177,72,255}, idle{161,184,186,255};
+    DrawRectangle(946,195,300,104,{8,19,24,220});
+    for(int row=0;row<2;row++) {
+        const bool on=grid.feed==row+1;
+        float fraction=row?grid.crane/Power::craneTime:grid.press/Power::pressTime;
+        int y=205+31*row;
+        const char* name=row?"吊机":"生产";
+        const char* state=fraction>=1?"完成":row&&!grid.secured?"待挂接":on?"运行":"待机";
+        DrawTextEx(ui,TextFormat("%s  %s",name,state),{960.f,float(y)},17,1,on?amber:idle);
+        DrawRectangle(1074,y+4,104,10,{52,72,78,255});
+        DrawRectangle(1074,y+4,int(104*fraction),10,on?amber:idle);
+        DrawTextEx(ui,TextFormat("%i%%",int(100*fraction)),{1190.f,float(y)},16,0,RAYWHITE);
+    }
+    DrawTextEx(ui,TextFormat("废件 %i   成品 %i   供电 %s",grid.scrap,grid.goods,
+        grid.feed==1?"生产":grid.feed==2?"吊机":"断开"),{960,270},16,0,amber);
+}
+
 bool capture(const fs::path& dir,const char* name="view.png") {
     rlDrawRenderBatchActive();
     Image shot = LoadImageFromScreen();
@@ -92,6 +110,9 @@ int run(bool smoke) {
         ok=handling_check(route);
         log<<"handling: "<<route<<std::endl;
         if(!ok) return 6;
+        ok=power_check(route);
+        log<<"power: "<<route<<std::endl;
+        if(!ok) return 7;
     }
     int frame=0;
     bool captured=false;
@@ -188,6 +209,7 @@ int run(bool smoke) {
                 me.zone==Zone::Wreck ? "寻找带有批签的封箱" : "走到双灯之间，登上小艇";
             label(task,50,63,24,RAYWHITE);
             if(net.mode!=Session::Offline) team_status(ui,world,net.present,viewed);
+            power_status(ui,world.grid);
             auto action=world.action(viewed);
             if(!action.empty()) {
                 DrawRectangle(520,554,240,49,{11,20,25,240});

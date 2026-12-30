@@ -20,8 +20,8 @@ void Painter::draw(const Voyage& g,Camera3D cam,float t,int mask) const {
         DrawCube({x,0,z},7.4f,h,8,{52,67,71,255});
         if(i%2==0) DrawCylinder({x,0,z},.44f,.74f,h,10,{49,57,63,255});
     }
-    dock_model();
-    wreck_model();
+    dock_model(g.grid);
+    wreck_model(g.grid);
     boat_model(g.boat,g.course,t);
     if(g.owner==-1) cargo({g.parcel.x,g.parcel.y+.3f,g.parcel.z});
     if(g.delivered) cargo({-.6f,2.64f,6.5f});
