@@ -4,6 +4,7 @@ param([Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9_-]+$')][string]$Versio
 $source = Join-Path $buildRoot $Version
 $file = Join-Path $buildRoot "Echo_Kill-$Version-win64.zip"
 $contents = @("$source/Echo_Kill.exe", "$source/raylib-LICENSE.txt")
+if ($Version -eq 'M1') { $contents += "$root/Docs/双人试航.txt" }
 if (Test-Path -LiteralPath "$source/Content") { $contents += "$source/Content" }
 Compress-Archive -LiteralPath $contents -DestinationPath $file -Force
 
