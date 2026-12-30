@@ -99,8 +99,18 @@ void Voyage::tick(int seat,Controls pad,float dt) {
             break;
         }
         case Act::Collect: owner=seat; p.carrying=true; break;
-        case Act::Deliver: owner=-2; p.carrying=false; ++delivered; break;
-        case Act::Press: grid.switch_to(1); break;
+        case Act::Deliver:
+            if(!job.live && !book.reserve(Work::Salvage)) break;
+            owner=-2; p.carrying=false; ++delivered;
+            if(!job.live) grid.scrap=book.parts;
+            break;
+        case Act::Press:
+            if(!job.live && !grid.paid) {
+                if(!book.reserve(Work::Press)) break;
+                grid.scrap=book.parts+2;
+            }
+            grid.switch_to(1);
+            break;
         case Act::Crane: grid.switch_to(2); break;
         case Act::Cable: grid.secured=true; break;
         default: break;

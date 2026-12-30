@@ -28,11 +28,32 @@ void ledger_ui(Font ui,const Voyage& g,int selected,bool host) {
         write(effect[i],x+19,317,18,muted);
     }
     auto o=b.quote(selected);
-    int gap=o.amount-(o.tier==1?b.common:b.refined);
-    write(b.ordered>=0?TextFormat("今日已交付：%s",buyers[b.ordered]):gap>0?
-          TextFormat("还缺 %d 箱%s，缺货时保留库存",gap,o.tier==1?"一级货":"二级货"):"库存充足，可以交货",
-          116,401,21,ivory);
-    write(host?"1 / 2 / 3  选择买家       ENTER  交货       B  合上账本":"等候房主交货     B  合上账本",
+    const auto f=b.forecast();
+    int gap=o.amount-(o.tier==1?f.common:f.refined);
+    static const char* staff[]={"领班","铜铃","飞鱼","灯芯"};
+    static const char* duties[]={"打捞","开机","门市","补堤","精制","改装"};
+    for(int i=0;i<4;i++) {
+        int x=117+i*265;
+        bool fixed=(b.completed&(1<<i));
+        DrawRectangle(x,384,247,63,{28,46,51,255});
+        write(TextFormat("%s  %s",fixed?"已派":TextFormat("F%d",i+1),staff[i]),x+14,405,17,muted);
+        write(duties[int(b.jobs[i])],x+160,403,21,fixed?muted:ivory);
+    }
+    const char* problem=nullptr;
+    switch(f.issue) {
+        case Issue::Parts: problem=TextFormat("缺少 %d 份废件，请增加打捞",f.shortage); break;
+        case Issue::Cash: problem=TextFormat("开工前还缺 %d 港币才能改装",f.shortage); break;
+        case Issue::Common: problem=TextFormat("精制还缺 %d 箱一级货",f.shortage); break;
+        case Issue::Busy: problem="生产机尚未完成，请检查供电"; break;
+        case Issue::None: break;
+        default: problem="工位不可用，请调整排班";
+    }
+    write(problem?problem:TextFormat("工后预估    港币 %d    废件 %d    一级货 %d    二级货 %d    堤防 %d    风声 %d",
+        f.cash,f.parts,f.common,f.refined,f.wall,f.heat),116,473,19,problem?gold:ivory);
+    if(!problem) write(b.ordered>=0?TextFormat("今日已交付：%s",buyers[b.ordered]):gap>0?
+        TextFormat("还缺 %d 箱%s，缺货时保留库存",gap,o.tier==1?"一级货":"二级货"):"库存充足，可以交货",
+        116,520,19,muted);
+    write(host?"1 / 2 / 3  买家    F1 - F4  换岗    ENTER  开工交货    B  合上账本":"等候房主交货     B  合上账本",
         116,609,19,gold);
 }
 }

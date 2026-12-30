@@ -3,6 +3,15 @@
 #include <string>
 
 namespace ek {
+enum class Work : int { Salvage, Press, Shop, Repair, Refine, Upgrade, Count };
+enum class Issue : int { None, Parts, Common, Cash, Locked, Busy, OneUpgrade };
+struct Forecast {
+    Issue issue=Issue::None;
+    int shortage=0;
+    int cash=0,parts=0,common=0,refined=0,wall=0,heat=0;
+    int runs=0;
+    bool upgrade=false;
+};
 struct Offer {
     int pay=0, amount=2, tier=1;
     int defense=0, heat=0, parts=0, nextWave=0, nextCatch=0;
@@ -13,9 +22,17 @@ struct Ledger {
     int nextWave=0,nextCatch=0;
     static constexpr int workers=4;
     int machines=1;
+    std::array<Work,4> jobs{Work::Salvage,Work::Press,Work::Shop,Work::Repair};
+    int completed=0,pressCount=0,assignedBuyer=0;
+    bool worked=false, improved=false, pendingUpgrade=false, canRefine=false, running=false;
+    bool assign(int worker,Work work);
+    bool reserve(Work work);
+    Forecast forecast() const;
+    bool work();
     Offer quote(int buyer) const;
     bool ship(int buyer);
     int swell() const;
 };
 bool market_check(std::string& report);
+bool work_check(std::string& report);
 }

@@ -5,7 +5,7 @@
 namespace ek {
 bool Voyage::can_begin() const {
     auto p=crew[0].pos;
-    return !job.live&&!job.ended&&!grid.paid&&!grid.secured&&!grid.feed&&
+    return book.day==1&&!book.worked&&!job.live&&!job.ended&&!grid.paid&&!grid.secured&&!grid.feed&&
         !delivered && owner==-1 && std::hypot(p.x,p.z-6)<2.1f;
 }
 
@@ -38,7 +38,16 @@ void Voyage::extra(int seat) {
 void Voyage::advance(float dt) {
     if(job.ended || dt<=0) return;
     grid.advance(job.live?std::min(dt,job.remaining):dt,job.battery);
-    if(!job.live) return;
+    if(!job.live) {
+        if(book.running && grid.press>=Power::pressTime) {
+            book.running=false;
+            book.common+=book.improved?3:2;
+            ++book.pressCount;
+        }
+        grid.scrap=book.parts;
+        grid.goods=book.common;
+        return;
+    }
     job.remaining=std::max(0.f,job.remaining-dt);
     if(job.remaining>0) return;
     job.live=false; job.ended=true; job.order=grid.goods>=2;

@@ -159,6 +159,9 @@ int run(bool smoke) {
         ok=market_check(route);
         log<<"market: "<<route<<std::endl;
         if(!ok) return 9;
+        ok=work_check(route);
+        log<<"shift: "<<route<<std::endl;
+        if(!ok) return 11;
     }
     int frame=0;
     bool captured=false;
@@ -210,8 +213,17 @@ int run(bool smoke) {
         if(world.job.live || world.job.ended) ledger=false;
         else if(!menu && IsKeyPressed(KEY_B)) ledger=!ledger;
         if(!menu && ledger && !smoke) {
-            for(int i=0;i<3;i++) if(IsKeyPressed(KEY_ONE+i)) buyer=i;
-            if(viewed==0 && IsKeyPressed(KEY_ENTER)) world.book.ship(buyer);
+            auto& book=world.book;
+            if(viewed==0) {
+                for(int i=0;i<3;i++) if(IsKeyPressed(KEY_ONE+i)) book.assignedBuyer=i;
+                for(int i=0;i<4;i++) if(IsKeyPressed(KEY_F1+i)){
+                    int old=int(book.jobs[i]);
+                    for(int n=1;n<int(Work::Count);n++)
+                        if(book.assign(i,Work((old+n)%int(Work::Count)))) break;
+                }
+                if(IsKeyPressed(KEY_ENTER) && book.work()) book.ship(book.assignedBuyer);
+            }
+            buyer=book.assignedBuyer;
             net.step(world,{},std::min(GetFrameTime(),.05f));
         } else if(!menu && !smoke) {
             auto d=GetMouseDelta();
