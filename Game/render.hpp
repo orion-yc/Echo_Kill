@@ -4,11 +4,16 @@
 
 namespace ek {
 struct Painter {
-    Shader surfaces{}, sea{};
+    Shader surfaces{}, sea{}, depth{};
+    RenderTexture2D shadow{};
+    Texture2D steel[3]{};
     void init();
     void release();
     void draw(const Voyage& g, Camera3D camera, float t, int count) const;
 };
+void fittings(const Voyage& w,float t);
+void industry(const Voyage& w,float t);
+void skyline(float t,bool lit);
 void worker(Vector3 pos,float yaw,float walk,int seat,bool carrying);
 void boat_model(Vector3 pos,float heading,float time);
 void cargo(Vector3 center);

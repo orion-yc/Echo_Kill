@@ -1,30 +1,13 @@
 #include "render.hpp"
 #include "raymath.h"
+#include "rlgl.h"
 #include "trace.hpp"
 #include <cmath>
 
 namespace ek {
-void Painter::draw(const Voyage& g,Camera3D cam,float t,int mask) const {
-    ClearBackground({145,169,176,255});
-    DrawRectangleGradientV(0,0,1280,480,{40,65,87,255},{166,183,183,255});
-    for(auto shader:{surfaces,sea})
-        SetShaderValue(shader,GetShaderLocation(shader,"eye"),&cam.position,SHADER_UNIFORM_VEC3);
-    SetShaderValue(sea,GetShaderLocation(sea,"t"),&t,SHADER_UNIFORM_FLOAT);
-    BeginMode3D(cam);
-    BeginShaderMode(sea);
-    DrawPlane({0,0,0},{460,460},WHITE);
-    EndShaderMode();
-    BeginShaderMode(surfaces);
-    for(int i=0;i<74;++i) {
-        float theta=2*PI*i/74, x=82*cosf(theta),z=82*sinf(theta)-23;
-        float h=12+8*sinf(72.f*i);
-        DrawCube({x,0,z},7.4f,h,8,{52,67,71,255});
-        if(g.book.route==1&&g.book.stage==3) {
-            for(int k=0;k<4;k++) DrawCube({x-2.4f+1.5f*k,h*.39f,z+(z<0?4.02f:-4.02f)},
-                .78f,.91f,.1f,{255,198,102,255});
-        }
-        if(i%2==0) DrawCylinder({x,0,z},.44f,.74f,h,10,{49,57,63,255});
-    }
+static void geometry(const Voyage& g,Camera3D cam,float t,int mask) {
+    fittings(g,t);
+    industry(g,t);
     const int ending=g.book.stage==3?g.book.route:0;
     if(ending==2) {
         DrawCube({5,-.28f,2},34,1.3f,14,{40,54,61,255});
@@ -69,8 +52,44 @@ void Painter::draw(const Voyage& g,Camera3D cam,float t,int mask) const {
         if (Vector3Distance(cam.position,Vector3Add(p.pos,{0,1.48f,0}))>.6f)
             worker(p.pos,p.heading,p.walking?sinf(t*10):0,i,p.carrying);
     }
+}
+void Painter::draw(const Voyage& g,Camera3D cam,float t,int mask) const {
+    Camera3D sun{{-40,59,-50},{5,2,-16},{0,1,0},76,CAMERA_ORTHOGRAPHIC};
+    BeginTextureMode(shadow);
+    ClearBackground(WHITE);
+    BeginMode3D(sun);
+    Matrix vp=MatrixMultiply(rlGetMatrixModelview(),rlGetMatrixProjection());
+    BeginShaderMode(depth);
+    geometry(g,sun,t,mask);
     EndShaderMode();
     EndMode3D();
+    EndTextureMode();
+    ClearBackground({145,169,176,255});
+    DrawRectangleGradientV(0,0,1280,480,{40,65,87,255},{166,183,183,255});
+    for(auto shader:{surfaces,sea})
+        SetShaderValue(shader,GetShaderLocation(shader,"eye"),&cam.position,SHADER_UNIFORM_VEC3);
+    SetShaderValue(sea,GetShaderLocation(sea,"t"),&t,SHADER_UNIFORM_FLOAT);
+    SetShaderValueMatrix(surfaces,GetShaderLocation(surfaces,"sunSpace"),vp);
+    const char* maps[]={"coatMap","normalMap","roughMap"};
+    for(int i=0;i<3;i++){
+        int unit=4+i;
+        rlActiveTextureSlot(unit);rlEnableTexture(steel[i].id);
+        SetShaderValue(surfaces,GetShaderLocation(surfaces,maps[i]),&unit,SHADER_UNIFORM_INT);
+    }
+    int slot=7;
+    rlActiveTextureSlot(slot);rlEnableTexture(shadow.texture.id);rlActiveTextureSlot(0);
+    SetShaderValue(surfaces,GetShaderLocation(surfaces,"depthField"),&slot,SHADER_UNIFORM_INT);
+    BeginMode3D(cam);
+    BeginShaderMode(sea);
+    DrawPlane({0,0,0},{460,460},WHITE);
+    EndShaderMode();
+    BeginShaderMode(surfaces);
+    skyline(t,g.book.route==1&&g.book.stage==3);
+    geometry(g,cam,t,mask);
+    EndShaderMode();
+    EndMode3D();
+    for(int i=4;i<=7;i++) {rlActiveTextureSlot(i);rlDisableTexture();}
+    rlActiveTextureSlot(0);
     int last=returned_on(g.book,g.book.day);
     if(!last) last=next_record(g.book,0,-1);
     if(last && cam.position.z>0 && cam.position.z<6.48f &&

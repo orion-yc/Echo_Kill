@@ -6,10 +6,13 @@ namespace ek {
 namespace {
 constexpr Color blackiron{36,47,51,255}, zinc{121,132,130,255}, orange{191,78,31,255},
     paint{208,157,63,255}, bulb{255,195,88,255}, blue{45,89,105,255};
+bool outfit=false;
 void box(float x,float y,float z,float w,float h,float d,Color c) {
+    if(outfit) c.a=250;
     DrawCube({x,y,z},w,h,d,c);
 }
 void pipe(Vector3 a, Vector3 b,float r,Color c){
+    if(outfit) c.a=250;
     DrawCylinderEx(a,b,r,r,10,c);
 }
 void frame(Vector3 p,float yaw){
@@ -46,12 +49,25 @@ void boat_model(Vector3 p, float heading, float t) {
     box(0,.4f,-.63f,.93f,.87f,.44f,blackiron);
     box(0,.91f,-.74f,.5f,.12f,.12f,bulb);
     box(0,.25f,1.91f,.57f,.9f,.55f,blackiron);
+    for(float s:{1.f,-1.f}){
+        pipe({s*.92f,.4f,-1.71f},{0,.48f,-2.22f},.125f,blackiron);
+        pipe({s*.91f,.16f,-1.73f},{0,.31f,-2.19f},.17f,orange);
+        pipe({s*.87f,.46f,-1.6f},{s*.87f,.72f,-1.6f},.026f,zinc);
+        pipe({s*.87f,.73f,-1.6f},{0,.77f,-2.07f},.026f,zinc);
+        pipe({s*.76f,.4f,1.36f},{s*.76f,1.09f,1.36f},.027f,zinc);
+        box(s*.76f,1.11f,1.36f,.1f,.12f,.1f,s>0?bulb:orange);
+    }
+    for(int i=0;i<7;++i) box(0,.08f,i*.41f-1.3f,1.7f,.031f,.024f,blackiron);
+    for(int i=0;i<6;++i) box(0,.09f+.085f*i,2.195f,.46f,.03f,.027f,zinc);
+    pipe({-.31f,.76f,-.46f},{-.31f,1.04f,-.24f},.041f,zinc);
+    pipe({-.54f,1.04f,-.24f},{-.08f,1.04f,-.24f},.041f,blackiron);
     rlPopMatrix();
 }
 
 void worker(Vector3 p,float yaw,float walk,int seat,bool carrying) {
     static constexpr Color coats[]={orange,blue,paint,{84,113,89,255}};
     const auto coat=coats[seat%4];
+    outfit=true;
     frame(p,yaw);
     const float bounce=.047f*fabsf(walk);
     for (float side:{-1.f,1.f}) {
@@ -88,6 +104,7 @@ void worker(Vector3 p,float yaw,float walk,int seat,bool carrying) {
     box(0,1.615f,-.203f,.266f,.066f,.01f,{85,120,132,255});
     box(0,1.759f,-.2f,.135f,.09f,.065f,bulb);
     pipe({0,1.535f,-.12f},{0,1.535f,-.24f},.081f,blackiron);
+    outfit=false;
     if(carrying) cargo({0,1.06f,-.52f});
     rlPopMatrix();
 }

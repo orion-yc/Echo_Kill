@@ -62,4 +62,8 @@ $exe = Join-Path $outputDir 'Echo_Kill.exe'
 & $compiler -static -mwindows '-Wl,--no-insert-timestamp' @objects "$engineRoot/lib/libraylib.a" -lopengl32 -lgdi32 -lwinmm -lws2_32 -o $exe
 if ($LASTEXITCODE) { throw 'Link failed' }
 Copy-Item -LiteralPath "$engineRoot/LICENSE" -Destination "$outputDir/raylib-LICENSE.txt"
+$materialDir=Get-LocalFolder "Builds/$Version/Content/Steel"
+foreach($item in 'Diffuse.jpg','nor_gl.jpg','Rough.jpg','SOURCE.txt') {
+    Copy-Item -LiteralPath "$root/Assets/Steel/$item" -Destination $materialDir
+}
 Write-Host "Built $exe"

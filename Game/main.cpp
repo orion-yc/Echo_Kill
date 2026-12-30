@@ -617,6 +617,24 @@ int run(bool smoke) {
         EndDrawing();
         if (smoke && ++frame>=8+int(shots.size())) break;
     }
+    if(smoke) {
+        Voyage view;
+        auto shot=[&](const char* name,Vector3 pos,Vector3 target) {
+            BeginDrawing();
+            painter.draw(view,{pos,target,{0,1,0},48,CAMERA_PERSPECTIVE},7.f,0);
+            captured &= capture(data,name);
+            EndDrawing();
+        };
+        shot("dock-before.png",{-12,10,-21},{5,5,1});
+        if(!restore_book(data/"Votes"/"2",view.book))return 33;
+        shot("dock-after.png",{-12,10,-21},{5,5,1});
+        shot("workbench.png",{10.9f,7.65f,.25f},{13.5f,6.55f,4.6f});
+        shot("shop.png",{14.6f,11.45f,.3f},{11.46f,10.29f,5.25f});
+        shot("wreck.png",{5.8f,3.75f,-34.6f},{0,2.7f,-44});
+        shot("old-city.png",{-13.5f,4,-25},{-18,2,-36});
+        shot("market.png",{14.8f,3.72f,-26},{19,2,-34.5f});
+        shot("machine.png",{-.18f,2.87f,1.11f},{-3.26f,2.34f,3.22f});
+    }
     painter.release();
     if (ui.texture.id!=GetFontDefault().texture.id) UnloadFont(ui);
     CloseWindow();

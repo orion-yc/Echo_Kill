@@ -1,0 +1,9 @@
+Rusty Metal Sheet | Amal Kumar | Poly Haven | CC0 1.0
+https://polyhaven.com/a/rusty_metal_sheet
+https://polyhaven.com/license
+https://creativecommons.org/publicdomain/zero/1.0/
+Source manifest: https://api.polyhaven.com/files/rusty_metal_sheet
+Files: 2k JPEG, unmodified, locally renamed; SHA-256:
+Diffuse.jpg 1BBA003F3DA47728B7108FB54A8F51FEC17B3D62D89EEFB2BF711688E2E929B6
+nor_gl.jpg  DBCDB93C3CD9D332ED29E144540EF81798F637A8C5CCD057E52CAD28B60F3750
+Rough.jpg   F1FC8D5CFB6C6B55712C07B326934D94EB7AEB4F146B67C1823348AF69CFDDD4
