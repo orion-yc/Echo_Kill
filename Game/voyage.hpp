@@ -64,6 +64,7 @@ struct Voyage {
     Secondary alternative(int seat) const;
     void extra(int seat);
     void advance(float dt);
+    bool tomorrow();
     std::string action(int seat) const;
     void tick(int seat, Controls pad, float dt);
 };

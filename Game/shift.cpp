@@ -69,6 +69,54 @@ bool Ledger::work() {
     return true;
 }
 
+bool Ledger::dawn() {
+    if(!worked || day>=21) return false;
+    ++day;
+    canRefine=pressCount>=2;
+    improved|=pendingUpgrade;
+    pendingUpgrade=false;
+    for(auto& duty:jobs) if(duty==Work::Upgrade) duty=Work::Shop;
+    waveBonus=nextWave; salvageBonus=nextCatch;
+    nextWave=nextCatch=completed=assignedBuyer=0;
+    ordered=-1;
+    worked=false;
+    return true;
+}
+
+bool Voyage::tomorrow() {
+    if(job.live || job.ended || !book.dawn()) return false;
+    grid.paid=false;
+    grid.press=0;
+    grid.feed=0;
+    grid.scrap=book.parts;
+    grid.goods=book.common;
+    if(owner==-2) {
+        owner=-1; delivered=0;
+        parcel={1.6f,1.2f,-43};
+    }
+    return true;
+}
+
+bool growth_check(std::string& report) {
+    report="upgrade threshold and delayed yield";
+    Ledger g;
+    g.jobs={Work::Salvage,Work::Press,Work::Upgrade,Work::Shop};
+    g.cash=11;
+    if(g.work()||g.cash!=11||g.forecast().shortage!=1) return false;
+    g.cash=12;
+    if(!g.work()||g.common!=2||g.cash!=3||g.improved||g.parts!=3||g.canRefine) return false;
+    if(!g.dawn()||!g.improved||g.jobs[2]!=Work::Shop||g.jobs[0]!=Work::Salvage) return false;
+    if(g.assign(3,Work::Upgrade)||g.assign(3,Work::Refine)) return false;
+    report="two runs then refine on following morning";
+    if(!g.work()||g.common!=5||g.parts!=4||g.canRefine||g.pressCount!=2) return false;
+    if(!g.dawn()||!g.assign(3,Work::Refine)||!g.work()||g.common!=6||g.refined!=2) return false;
+    Ledger pair;
+    pair.jobs={Work::Press,Work::Salvage,Work::Press,Work::Shop};
+    if(!pair.work()||pair.pressCount!=2||pair.canRefine||!pair.dawn()||!pair.canRefine) return false;
+    report="11/12 coin boundary; next-day +1 and refining across single/double shifts";
+    return true;
+}
+
 bool work_check(std::string& report) {
     report="preview ordering";
     Ledger a,b;

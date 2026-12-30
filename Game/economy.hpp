@@ -29,10 +29,12 @@ struct Ledger {
     bool reserve(Work work);
     Forecast forecast() const;
     bool work();
+    bool dawn();
     Offer quote(int buyer) const;
     bool ship(int buyer);
     int swell() const;
 };
 bool market_check(std::string& report);
 bool work_check(std::string& report);
+bool growth_check(std::string& report);
 }

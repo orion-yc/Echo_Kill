@@ -12,8 +12,8 @@ void ledger_ui(Font ui,const Voyage& g,int selected,bool host) {
     DrawRectangle(78,45,1124,5,gold);
     write(TextFormat("七号泊位  /  第 %02d 天",b.day),116,76,29,ivory);
     write(TextFormat("今夜潮汐 %d    堤防 %d/9    风声 %d/4",b.swell(),b.wall,b.heat),695,82,22,gold);
-    write(TextFormat("港币 %d    废件 %d    一级货 %d    二级货 %d    工人 %d    旧机器 %d",
-        b.cash,b.parts,b.common,b.refined,b.workers,b.machines),117,135,20,muted);
+    write(TextFormat("港币 %d    废件 %d    一级货 %d    二级货 %d    工人 %d    %s %d",
+        b.cash,b.parts,b.common,b.refined,b.workers,b.improved?"改装机":"旧机器",b.machines),117,135,20,muted);
     static const char* buyers[]={"巡堤队","夜航商","拆船社"};
     static const char* effect[]={"堤防 +2","风声 +2   次夜潮汐 +1","废件 +2   明日打捞 +1"};
     for(int i=0;i<3;i++){
@@ -53,7 +53,13 @@ void ledger_ui(Font ui,const Voyage& g,int selected,bool host) {
     if(!problem) write(b.ordered>=0?TextFormat("今日已交付：%s",buyers[b.ordered]):gap>0?
         TextFormat("还缺 %d 箱%s，缺货时保留库存",gap,o.tier==1?"一级货":"二级货"):"库存充足，可以交货",
         116,520,19,muted);
-    write(host?"1 / 2 / 3  买家    F1 - F4  换岗    ENTER  开工交货    B  合上账本":"等候房主交货     B  合上账本",
+    write(b.canRefine?"精制可用：两箱一级换两箱二级":b.pressCount>=2?"明早解锁精制":
+         TextFormat("开机 %d / 2，满两次后次日解锁精制",b.pressCount),116,562,17,muted);
+    write(b.improved?"改装生效：每次开机产三箱":b.pendingUpgrade?"改装完成，次日起增产":
+         "改装需要开工前持有 12 币",654,562,17,muted);
+    write(host?(b.worked?"N  结束今日，进入次日    B  合上账本":
+         "1 / 2 / 3  买家    F1 - F4  换岗    ENTER  开工交货    B  合上账本"):
+         "等候房主交货     B  合上账本",
         116,609,19,gold);
 }
 }

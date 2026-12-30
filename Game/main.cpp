@@ -162,6 +162,9 @@ int run(bool smoke) {
         ok=work_check(route);
         log<<"shift: "<<route<<std::endl;
         if(!ok) return 11;
+        ok=growth_check(route);
+        log<<"growth: "<<route<<std::endl;
+        if(!ok) return 12;
     }
     int frame=0;
     bool captured=false;
@@ -222,6 +225,7 @@ int run(bool smoke) {
                         if(book.assign(i,Work((old+n)%int(Work::Count)))) break;
                 }
                 if(IsKeyPressed(KEY_ENTER) && book.work()) book.ship(book.assignedBuyer);
+                if(IsKeyPressed(KEY_N)) world.tomorrow();
             }
             buyer=book.assignedBuyer;
             net.step(world,{},std::min(GetFrameTime(),.05f));
