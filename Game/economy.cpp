@@ -20,7 +20,7 @@ Offer Ledger::quote(int buyer) const {
     return o;
 }
 bool Ledger::ship(int buyer) {
-    if(ordered!=-1||buyer<0||buyer>2) return false;
+    if(!worked||ordered!=-1||buyer<0||buyer>2) return false;
     auto o=quote(buyer);
     int& stock=o.tier==1?common:refined;
     if(stock<o.amount) return false;
@@ -44,6 +44,7 @@ bool market_check(std::string& report) {
         report="contract "+std::to_string(i);
         int prices[]={9,19,12};
         Ledger book;
+        book.worked=true;
         book.common=1;
         if(book.ship(i)||book.common!=1||book.cash!=8||book.quote(i).pay!=prices[i]) return false;
         book.common=4;

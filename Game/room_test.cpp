@@ -34,7 +34,8 @@ int room_test(const std::string& role,int port) {
     g.parcel={-.5f,1.2f,4.15f};
     if(host) {
         g.book.common=4;
-        if(!g.book.ship(2)) return 48;
+        g.book.worked=true;
+        if(!g.book.ship(2)||!g.book.dawn()) return 48;
         if(!g.book.reserve(Work::Press)) return 48;
         g.grid.switch_to(1);
     }
@@ -67,8 +68,9 @@ int room_test(const std::string& role,int port) {
                     observed=true;
                     if(++grace>10) {
                         if(!g.grid.paid || g.grid.feed!=1 || g.grid.press<1 || g.grid.scrap!=2) return 47;
-                        if(g.book.ordered!=2||g.book.common!=2||g.book.cash!=20||g.book.parts!=2||!g.book.running) return 49;
-                        file<<"buyer=2 common=2 cash=20 parts=2 press reserved"<<std::endl;
+                        if(g.book.day!=2||g.book.salvageBonus!=1||g.book.common!=2||g.book.cash!=20||
+                           g.book.parts!=2||!g.book.running) return 49;
+                        file<<"day=2 common=2 cash=20 parts=2 press reserved"<<std::endl;
                         file<<"press="<<g.grid.press<<" scrap="<<g.grid.scrap<<std::endl;
                         if(!room_frame(g,net,host)) return 46;
                         file<<"frame rendered"<<std::endl;

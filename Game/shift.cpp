@@ -145,7 +145,22 @@ bool work_check(std::string& report) {
     c.cash=13;
     if(!c.assign(2,Work::Refine)||!c.assign(3,Work::Upgrade)||c.assign(0,Work::Upgrade)||
        !c.work()||c.refined!=2||!c.pendingUpgrade||c.cash!=1) return false;
-    report="six jobs, reversed assignment, locked manual shifts, no second payout";
+    report="production cannot spend the buyer's reward in advance";
+    Ledger shortage;
+    shortage.common=2;
+    shortage.jobs={Work::Repair,Work::Press,Work::Shop,Work::Shop};
+    auto preview=shortage.forecast();
+    if(shortage.ship(2)||preview.issue!=Issue::Parts||preview.shortage!=2||shortage.work()||
+       shortage.cash!=8||shortage.common!=2||shortage.parts!=2||shortage.worked) return false;
+    if(!shortage.assign(0,Work::Salvage)||!shortage.work()||shortage.parts!=3||
+       !shortage.ship(2)||shortage.parts!=5||shortage.common!=2) return false;
+    report="repair cap, shop money and no short delivery";
+    Ledger shop;
+    shop.heat=1; shop.wall=9; shop.common=1; shop.parts=4;
+    shop.jobs={Work::Repair,Work::Repair,Work::Shop,Work::Shop};
+    if(!shop.work()||shop.ship(0)||shop.cash!=14||shop.wall!=9||shop.parts!=0||
+       shop.heat!=0||shop.common!=1||shop.ordered!=-1) return false;
+    report="six jobs; two parts short, rescheduled; reward after work; short sale kept stock + shop cash";
     return true;
 }
 }
