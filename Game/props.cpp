@@ -1,0 +1,156 @@
+#include "render.hpp"
+#include "rlgl.h"
+#include <cmath>
+
+namespace ek {
+namespace {
+constexpr Color blackiron{36,47,51,255}, zinc{121,132,130,255}, orange{191,78,31,255},
+    paint{208,157,63,255}, bulb{255,195,88,255}, blue{45,89,105,255};
+void box(float x,float y,float z,float w,float h,float d,Color c) {
+    DrawCube({x,y,z},w,h,d,c);
+}
+void pipe(Vector3 a, Vector3 b,float r,Color c){
+    DrawCylinderEx(a,b,r,r,10,c);
+}
+void frame(Vector3 p,float yaw){
+    rlPushMatrix();
+    rlTranslatef(p.x,p.y,p.z);
+    rlRotatef(-yaw*RAD2DEG,0,1,0);
+}
+}
+
+void cargo(Vector3 p){
+    frame(p,0);
+    box(0,0,0,.74f,.55f,.54f,orange);
+    for (float y:{-.25f,.25f}) box(0,y,0,.77f,.075f,.57f,blackiron);
+    for(float x:{-.23f,.23f}) box(x,0,0,.065f,.61f,.575f,paint);
+    for (float z:{-.29f,.29f}){
+        box(0,0,z,.25f,.16f,.012f,{212,207,165,255});
+        for(int i=0;i<5;i++) box(-.085f+i*.034f,0,z*1.03f,.015f,.09f,.01f,blackiron);
+    }
+    rlPopMatrix();
+}
+
+void boat_model(Vector3 p, float heading, float t) {
+    frame(p,heading);
+    rlTranslatef(0,.045f*sinf(t*2.7f),0);
+    box(0,-.32f,0,1.94f,.68f,3.6f,blue);
+    box(0,-.01f,0,1.8f,.12f,3.4f,zinc);
+    for(float side:{-1.f,1.f}){
+        box(side*.92f,.18f,0,.14f,.45f,3.6f,orange);
+        box(side*.92f,.42f,0,.17f,.08f,3.6f,blackiron);
+        for(int i=0;i<3;++i)
+            pipe({side*1.03f,.02f,i-1.f},{side*1.03f,.34f,i-1.f},.13f,blackiron);
+    }
+    box(0,.16f,-1.73f,1.8f,.5f,.15f,orange);
+    box(0,.4f,-.63f,.93f,.87f,.44f,blackiron);
+    box(0,.91f,-.74f,.5f,.12f,.12f,bulb);
+    box(0,.25f,1.91f,.57f,.9f,.55f,blackiron);
+    rlPopMatrix();
+}
+
+void worker(Vector3 p,float yaw,float walk,int seat,bool carrying) {
+    static constexpr Color coats[]={orange,blue,paint,{84,113,89,255}};
+    const auto coat=coats[seat%4];
+    frame(p,yaw);
+    const float bounce=.047f*fabsf(walk);
+    for (float side:{-1.f,1.f}) {
+        const float hip=side*.13f, step=side*walk;
+        const Vector3 knee{hip,.49f,-.21f*step-.04f};
+        Vector3 ankle{hip,.14f+.12f*std::max(step,0.f),-.29f*step};
+        pipe({hip,.86f,0},knee,.112f,blackiron);
+        pipe(knee,ankle,.095f,{52,63,70,255});
+        box(hip,ankle.y-.045f,ankle.z-.058f,.196f,.18f,.34f,{32,32,29,255});
+        pipe({hip,ankle.y,ankle.z},{hip,.32f,ankle.z},.11f,blackiron);
+    }
+    rlTranslatef(0,bounce,0);
+    DrawCylinderEx({0,.79f,0},{0,1.39f,0},.255f,.282f,14,coat);
+    DrawCylinderEx({0,.91f,0},{0,.995f,0},.266f,.27f,14,blackiron);
+    DrawCylinderEx({0,1.26f,0},{0,1.305f,0},.281f,.285f,14,{218,194,123,255});
+    box(0,1.19f,.24f,.38f,.51f,.21f,{63,73,67,255});
+    box(0,1.29f,.357f,.34f,.15f,.055f,{104,99,75,255});
+    box(0,1.29f,.39f,.16f,.052f,.015f,paint);
+    for(float s:{-1.f,1.f}) {
+        const Vector3 a{s*.27f,1.365f,0}, b{s*.34f,1.07f,carrying?-.16f:.125f*walk*s};
+        const Vector3 c{s*.345f,carrying?1.1f:.80f,carrying?-.49f:.26f*walk*s-.095f};
+        DrawSphereEx(a,.117f,7,10,coat);
+        pipe(a,b,.108f,coat);
+        DrawSphereEx(b,.104f,6,9,coat);
+        pipe(b,c,.085f,coat);
+        DrawSphereEx(c,.096f,6,9,blackiron);
+        box(s*.125f,1.065f,.356f,.042f,.19f,.039f,blackiron);
+    }
+    pipe({0,1.39f,0},{0,1.52f,0},.165f,blackiron);
+    DrawSphereEx({0,1.62f,0},.194f,10,14,{110,81,63,255});
+    DrawSphereEx({0,1.718f,0},.209f,9,14,paint);
+    pipe({0,1.68f,-.025f},{0,1.72f,-.025f},.241f,paint);
+    box(0,1.617f,-.14f,.34f,.105f,.119f,blackiron);
+    box(0,1.615f,-.203f,.266f,.066f,.01f,{85,120,132,255});
+    box(0,1.759f,-.2f,.135f,.09f,.065f,bulb);
+    pipe({0,1.535f,-.12f},{0,1.535f,-.24f},.081f,blackiron);
+    if(carrying) cargo({0,1.06f,-.52f});
+    rlPopMatrix();
+}
+
+void dock_model() {
+    box(0,.32f,2.5f,14,1.64f,14,blackiron);
+    for(int i=-7;i<7;++i)
+        box(i+.5f,1.16f,2.5f,.98f,.08f,14,i%2?zinc:Color{114,122,119,255});
+    for(auto b:solids){
+        if(b.nearZ<-10) continue;
+        box((b.left+b.right)*.5f,(b.top+b.bottom)*.5f,(b.nearZ+b.farZ)*.5f,
+            b.right-b.left,b.top-b.bottom,b.farZ-b.nearZ,
+            b.top<3.5f?blue:b.bottom>4?blackiron:Color{104,73,58,255});
+    }
+    for(float sign:{-1.f,1.f}){
+        box(1.45f*sign,2.64f,.1f,.14f,2.9f,.52f,paint);
+        for(int i=0;i<=9;++i) {
+            box(4.86f*sign,3.36f,i,.16f,4.2f,.16f,blackiron);
+            if(i%3==0) box(0,5.32f,i,10,.31f,.26f,blackiron);
+        }
+        for(int i=0;i<3;++i)
+            pipe({4.65f*sign,4.12f+.25f*i,0},{4.65f*sign,4.12f+.25f*i,9},
+                .098f,i==0?orange:zinc);
+        box(3.9f*sign,2.7f,3.5f,1.88f,.14f,3,blackiron);
+        box(3.9f*sign,3.4f,3.5f,1.81f,.18f,3,paint);
+    }
+    for(float x:{-3.3f,0.f,3.3f}) {
+        pipe({x,5.3f,4},{x,4.75f,4},.02f,blackiron);
+        DrawCylinderEx({x,4.71f,4},{x,4.95f,4},.39f,.12f,16,blackiron);
+        pipe({x,4.65f,4},{x,4.71f,4},.33f,bulb);
+    }
+    box(0,4.16f,.08f,3.2f,.2f,.51f,paint);
+    box(0,4.51f,-.13f,2.6f,.12f,.15f,bulb);
+    box(0,4.51f,.4f,2.6f,.12f,.15f,bulb);
+    box(0,2.28f,6.56f,4.98f,.09f,1.32f,{139,92,56,255});
+    for(int i=-2;i<=2;++i) box(i*.48f,1.21f,-3.38f,.28f,.02f,1.92f,paint);
+    for(int i=-6;i<=6;++i) {
+        if(abs(i)>1) box(i,.83f,-4.53f,.94f,.41f,.1f,(i%2==0)?paint:blackiron);
+        if(i%3==0&&i!=0) pipe({float(i),0,-4.45f},{float(i),1.52f,-4.45f},.17f,blackiron);
+    }
+    box(2.9f,6,-3,5.2f,.32f,.5f,orange);
+    pipe({4.28f,4.25f,-3},{1.52f,6,-3},.145f,paint);
+    for (float x:{1.f,1.2f}) pipe({x,6,-3},{x,4.19f,-3},.027f,blackiron);
+    box(1.1f,4,-3,.46f,.41f,.29f,paint);
+    for (float x:{-2.1f,2.1f}) {
+        pipe({x,1.2f,-3.67f},{x,2,-3.67f},.064f,blackiron);
+        pipe({x,2,-3.67f},{x,2.24f,-3.67f},.11f,bulb);
+    }
+}
+
+void wreck_model() {
+    box(0,.25f,-44,8,1.84f,10,orange);
+    box(0,1.17f,-44,8,.06f,10,zinc);
+    for (float x:{-3.88f,3.88f}) {
+        for(int i=0;i<7;i++) box(x,1.75f,-40-i*1.4f,.09f,1.2f,.09f,orange);
+        box(x,2.3f,-44.1f,.09f,.09f,8.45f,blackiron);
+    }
+    box(0,2.9f,-47.5f,7.8f,3.4f,3,blue);
+    box(0,4.6f,-47.5f,8.1f,.26f,3.2f,blackiron);
+    for(int i=-3;i<=3;i++) box(i,3.51f,-45.98f,.8f,.91f,.16f,i==-2?bulb:blackiron);
+    pipe({1.6f,1,-45.8f},{1.6f,8.9f,-45.8f},.12f,orange);
+    box(1.6f,8.95f,-45.8f,.25f,.44f,.25f,bulb);
+    box(-2.9f,2.1f,-42.7f,1.8f,1.8f,2.6f,orange);
+    for (int i=0;i<8;i++) box(-2.9f,2.1f,-43.9f+i*.33f,1.85f,1.82f,.088f,blackiron);
+}
+}

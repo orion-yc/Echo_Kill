@@ -1,27 +1,34 @@
-#include "raylib.h"
+#include "render.hpp"
 #include <cmath>
 
 namespace ek {
-void draw_harbor(float t) {
-    ClearBackground({68,94,105,255});
-    DrawRectangleGradientV(0,0,1280,460,{27,49,65,255},{185,185,156,255});
-    Camera3D camera{{8,3.7f,8},{-2,2,0},{0,1,0},45,CAMERA_PERSPECTIVE};
-    camera.position.y += .06f*std::sin(t);
-    BeginMode3D(camera);
-    DrawPlane({0,0,0},{240,240},{32,63,73,255});
-    const Color metal{33,47,49,255}, rust{133,58,31,255}, lamp{255,174,63,255};
-    for(int i=0; i<45; ++i) {
-        float x=float(i*5-135), y=4+6*std::sin(32.f*i);
-        DrawCube({x,0,-41},4,10+y,5,{86,108,111,255});
-        DrawCube({x,6+y*.5f,-41},.3f,4,.3f,{67,79,83,255});
+void Painter::draw(const Voyage& g,Camera3D cam,float t,int count) const {
+    ClearBackground({145,169,176,255});
+    DrawRectangleGradientV(0,0,1280,480,{40,65,87,255},{166,183,183,255});
+    for(auto shader:{surfaces,sea})
+        SetShaderValue(shader,GetShaderLocation(shader,"eye"),&cam.position,SHADER_UNIFORM_VEC3);
+    SetShaderValue(sea,GetShaderLocation(sea,"t"),&t,SHADER_UNIFORM_FLOAT);
+    BeginMode3D(cam);
+    BeginShaderMode(sea);
+    DrawPlane({0,0,0},{460,460},WHITE);
+    EndShaderMode();
+    BeginShaderMode(surfaces);
+    for(int i=0;i<74;++i) {
+        float theta=2*PI*i/74, x=82*cosf(theta),z=82*sinf(theta)-23;
+        float h=12+8*sinf(72.f*i);
+        DrawCube({x,0,z},7.4f,h,8,{52,67,71,255});
+        if(i%2==0) DrawCylinder({x,0,z},.44f,.74f,h,10,{49,57,63,255});
     }
-    DrawCube({0,.25f,-3},11,1,6,metal);
-    DrawCube({0,2.4f,-3},9,3.4f,4.5f,rust);
-    DrawCube({0,4.2f,-3},10,.32f,5.2f,metal);
-    for (float x=-4; x<=4; x+=.5f) {
-        DrawCube({x,2.3f,-.7f},.08f,3.2f,.1f,metal);
-        DrawCube({x,3,-.62f},.39f,.7f,.12f,lamp);
+    dock_model();
+    wreck_model();
+    boat_model(g.boat,g.course,t);
+    if(g.owner==-1) cargo({g.parcel.x,g.parcel.y+.3f,g.parcel.z});
+    if(g.delivered) cargo({-.6f,2.64f,6.5f});
+    for(int i=0;i<count;++i){
+        const auto& p=g.crew[i];
+        worker(p.pos,p.heading,p.walking?sinf(t*10):0,i,p.carrying);
     }
+    EndShaderMode();
     EndMode3D();
 }
 }

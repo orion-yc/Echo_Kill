@@ -1,0 +1,45 @@
+#pragma once
+#include "raylib.h"
+#include <array>
+#include <string>
+#include <vector>
+
+namespace ek {
+enum class Zone : int { Yard, Skiff, Wreck };
+enum class Act { None, Board, Dock, Land, Collect, Deliver };
+struct Block { float left, nearZ, right, farZ, bottom, top; };
+inline constexpr Block solids[] = {
+    {-5.2f,0,-4.94f,9.4f,1.2f,5.5f}, {4.94f,0,5.2f,9.4f,1.2f,5.5f},
+    {-5,9.2f,5,9.5f,1.2f,5.5f}, {-5,0,-1.45f,.25f,1.2f,5.5f},
+    {1.45f,0,5,.25f,1.2f,5.5f}, {-1.45f,0,1.45f,.25f,4.1f,5.5f},
+    {-5.2f,-.25f,5.2f,9.5f,5.5f,5.75f},
+    {-2.4f,6.0f,2.4f,7.1f,1.2f,2.25f}, {-4.8f,2,-3,4.9f,1.2f,3.3f},
+    {3,2,4.8f,4.9f,1.2f,3.3f}, {3.6f,-3.8f,5,-2.4f,1.2f,6},
+    {-3.9f,-49,3.9f,-46,1.2f,4.6f}, {-3.8f,-44,-2,-41.4f,1.2f,3},
+};
+struct Mariner {
+    Vector3 pos{0,1.2f,4.9f};
+    Zone zone = Zone::Yard;
+    float heading = 0;
+    bool carrying = false;
+    bool walking = false;
+    bool driving = false;
+};
+struct Controls {
+    float forward=0, side=0, yaw=0;
+    bool use=false, run=false, drop=false, ping=false;
+};
+struct Voyage {
+    std::array<Mariner,4> crew{};
+    Vector3 boat{0,.62f,-7.0f};
+    float course=0, speed=0;
+    int helm=-1, delivered=0;
+    Vector3 parcel{1.6f,1.2f,-43};
+    int owner=-1;
+    Act target(int seat) const;
+    std::string action(int seat) const;
+    void tick(int seat, Controls pad, float dt);
+};
+Camera3D follow(const Voyage& game, int seat, float yaw, float pitch);
+bool route_check(std::string& result, std::vector<Voyage>& frames);
+}
