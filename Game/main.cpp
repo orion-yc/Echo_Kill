@@ -68,6 +68,22 @@ void contract_ui(Font ui,const Voyage& w,int me) {
     auto text=[&](const char* s,float x,float y,int size,Color c){
         DrawTextEx(ui,s,{x,y},float(size),1,c);
     };
+    if(j.phase) {
+        const char* prompts[]={"","巡堤队提前到了，订单怎么办？","沉船支架正在松动，带走什么？","最后一路电，先保哪边？"};
+        const char* lines[][3]={{"","",""},
+            {"退订金 4 币，延长 18 秒","用两箱一级储备交差","照原定时间开机"},
+            {"挂接整机，需要 52 秒吊装","带回控制芯，无需吊机","保住铭牌，撤回作坊"},
+            {"先用 48 秒生产，再尝试吊装","先保吊机，再尝试赶工","动用备用电池，堤防 -2，可并行"}};
+        DrawRectangle(0,0,1280,720,{5,13,19,202});
+        DrawRectangle(254,118,772,484,panel);
+        text(TextFormat("第八日   /   停电前的九十秒      %d / 3",j.phase),303,164,20,gold);
+        text(prompts[j.phase],303,221,28,RAYWHITE);
+        text(TextFormat("期限 %.0f 秒    储备 %d 箱    堤防 %d",j.remaining,w.book.common+w.book.locker,j.wall),
+            303,280,19,gold);
+        for(int i=0;i<3;i++) text(TextFormat("%d    %s",i+1,lines[j.phase][i]),307,351.f+i*63,22,
+            j.phase==1&&i==1&&w.book.locker<2&&w.book.common<2?GRAY:RAYWHITE);
+        return;
+    }
     if (j.ended) {
         DrawRectangle(0,0,1280,720,{4,8,12,156});
         DrawRectangle(324,158,632,410,panel);
@@ -79,7 +95,8 @@ void contract_ui(Font ui,const Voyage& w,int me) {
         text(TextFormat("余款 %d 港币    堤防 %d    废件 %d",j.cash,j.wall,w.grid.scrap),368,383,22,gold);
         text(TextFormat("%s   /   %s",j.extended?"已退订金":"正常期限",j.battery?"堤灯熄灭":"堤灯保留"),
             368,425,18,RAYWHITE);
-        text(me==0?"R  重开试航      ESC  菜单":"等待房主重开      ESC  菜单",368,503,18,RAYWHITE);
+        text(j.campaign?(me==0?"R  确认结果，继续第八天":"等待房主确认结果"):
+           me==0?"R  重开试航      ESC  菜单":"等待房主重开      ESC  菜单",368,503,18,RAYWHITE);
         return;
     }
     if(!j.live) {
@@ -91,6 +108,7 @@ void contract_ui(Font ui,const Voyage& w,int me) {
     }
     DrawRectangle(521,26,238,46,panel);
     text(TextFormat("余时  %03d   /   退潮",int(ceilf(j.remaining))),541,37,21,gold);
+    if(j.campaign) text(j.reserved?"已用储备交货":"柜台 T 交两箱储备",48,137,18,gold);
     auto extra=w.alternative(me);
     static const char* names[]={"","退订金 4 币，延期 18 秒","启用备用电池，堤防 -2",
                                 "拆下控制芯，放弃整机","将控制芯交回柜台"};
@@ -224,6 +242,9 @@ int run(bool smoke) {
         ok=companion_check(route);
         log<<"companions: "<<route<<std::endl;
         if(!ok) return 26;
+        ok=incident_check(route);
+        log<<"incident: "<<route<<std::endl;
+        if(!ok) return 27;
     }
     int frame=0;
     bool captured=false;
@@ -319,7 +340,7 @@ int run(bool smoke) {
                 if(!writeError) resumed=world.book;
             }
         };
-        if(!menu && !smoke && IsKeyPressed(KEY_M)) {
+        if(!menu && !smoke && !world.job.live && IsKeyPressed(KEY_M)) {
             chart=!chart;
             batch=returned_on(world.book,world.book.day);
             if(!batch) batch=next_record(world.book,0,-1);
@@ -380,6 +401,9 @@ int run(bool smoke) {
             }
             buyer=book.assignedBuyer;
         } else if(!menu && !smoke) {
+            if(world.job.phase && viewed==0) {
+                for(int i=1;i<=3;i++) if(IsKeyPressed(KEY_ZERO+i)) world.decision(i);
+            }
             if(net.mode==Session::Offline) for(int i=1;i<4;i++) if(IsKeyPressed(KEY_F1+i)) {
                 world.possess(i);
                 yaw=world.crew[0].heading;
@@ -388,6 +412,7 @@ int run(bool smoke) {
             yaw+=d.x*.003f;
             pitch=std::clamp(pitch+d.y*.0028f,-.3f,1.13f);
             if(world.job.ended && viewed==0 && IsKeyPressed(KEY_R)) {
+                if(world.job.campaign) {world.file_result();ledger=true;continue;}
                 world=Voyage{};
                 for(int i=1;i<4;i++) world.crew[i].pos.x=i==1?-1.f:i-1.f;
                 yaw=0; pitch=.39f;

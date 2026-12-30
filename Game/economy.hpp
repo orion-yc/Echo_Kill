@@ -38,6 +38,8 @@ struct Workshop {
 };
 struct Ledger {
     int warehouse=1,regular=-1,locker=0;
+    int mother=0; // nameplate, control core, complete machine, substitute
+    bool lightsLost=false;
     bool transfer();
     void renew();
     Workshop bench;

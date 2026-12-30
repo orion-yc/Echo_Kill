@@ -108,6 +108,7 @@ bool Voyage::tomorrow() {
         owner=-1; delivered=0;
         parcel={1.6f,1.2f,-43};
     }
+    if(book.day==8&&!book.mother) second_week();
     return true;
 }
 

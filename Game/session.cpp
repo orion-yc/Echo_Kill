@@ -20,7 +20,7 @@ namespace {
 using Bytes=std::vector<unsigned char>;
 using Clock=std::chrono::steady_clock;
 constexpr unsigned signature=0x3E4b4545;
-constexpr unsigned saveVersion=7;
+constexpr unsigned saveVersion=8;
 constexpr unsigned limit=65536;
 
 // Only named fields cross the wire. No object layout, alignment or addresses.
@@ -66,6 +66,8 @@ struct Packet {
         fields(grid.feed,grid.scrap,grid.goods,grid.press,grid.crane,grid.paid,grid.secured,grid.recovered);
         auto& j=g.job;
         fields(j.live,j.ended,j.extended,j.battery,j.order,j.cash,j.wall,j.core,j.remaining);
+        fields(j.phase,j.plan,j.campaign,j.reserved);
+        if(j.phase<0||j.phase>3) throw std::runtime_error("contract");
         ledger(g.book);
         fields(g.council.ready,g.council.pause);
         for(int& vote:g.council.votes) {
@@ -129,6 +131,7 @@ struct Packet {
             if(b.warehouse<1||b.warehouse>2||b.regular<-1||b.regular>2||b.locker<0||b.locker>2)
                 throw std::runtime_error("locker");
         } else if(b.day>7||(b.day==7&&b.settled&&!b.failure)) b.renew();
+        if(version>=8) fields(b.mother,b.lightsLost);
     }
 };
 

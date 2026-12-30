@@ -25,6 +25,8 @@ struct Power {
     void advance(float dt,bool battery=false);
 };
 struct Contract {
+    bool campaign=false,reserved=false;
+    int phase=0,plan=0;
     bool live=false, ended=false, extended=false, battery=false, order=false;
     int cash=8, wall=5, core=-1;
     float remaining=90;
@@ -103,6 +105,10 @@ struct Voyage {
     int landed=0;
     bool tow=false, rigAwarded=false;
     void unload_rig();
+    void second_week();
+    void decision(int option);
+    void file_result();
+    bool release_stock();
     Vector3 parcel{1.6f,1.2f,-43};
     int owner=-1;
     Act target(int seat) const;
@@ -124,6 +130,7 @@ bool vote_check(std::string& report);
 bool lift_check(std::string& report);
 bool tow_check(std::string& report);
 bool companion_check(std::string& report);
+bool incident_check(std::string& report);
 bool shop_check(std::string& report);
 bool bench_check(std::string& report);
 float deck(Vector3 pos);

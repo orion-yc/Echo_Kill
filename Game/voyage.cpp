@@ -109,6 +109,9 @@ void Voyage::tick(int seat,Controls pad,float dt) {
         return;
     }
     if(pad.start && seat==0 && can_begin()) { job.live=true; return; }
+    if(pad.barter && job.campaign && gap(p.pos,counter)<2.1f) {
+        release_stock(); return;
+    }
     if(target(seat)==Act::Bench && (pad.machine||pad.use||pad.special||pad.barter)) {
         operate(seat,pad.machine?pad.machine:pad.use?1:pad.special?2:3);
         return;

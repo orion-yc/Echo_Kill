@@ -14,7 +14,7 @@ Secondary Voyage::alternative(int seat) const {
     const auto& p=crew[seat];
     if (p.zone==Zone::Yard && std::hypot(p.pos.x,p.pos.z-6)<2.1f) {
         if(job.core==seat) return Secondary::Store;
-        if(!job.extended) return Secondary::Delay;
+        if(!job.extended&&!job.reserved) return Secondary::Delay;
     }
     if (p.zone==Zone::Yard && std::hypot(p.pos.x-3,p.pos.z-3.5f)<1.8f &&
         !job.battery && job.core==-1 && !grid.recovered) return Secondary::Battery;
@@ -36,7 +36,7 @@ void Voyage::extra(int seat) {
 }
 
 void Voyage::advance(float dt) {
-    if(job.ended || dt<=0) return;
+    if(job.ended || job.phase>0 || dt<=0) return;
     move_lift(dt);
     grid.advance((job.live?std::min(dt,job.remaining):dt)*(book.beacon?.75f:1.f),job.battery);
     if(!job.live) {
@@ -57,8 +57,12 @@ void Voyage::advance(float dt) {
     }
     job.remaining=std::max(0.f,job.remaining-dt);
     if(job.remaining>0) return;
-    job.live=false; job.ended=true; job.order=grid.goods>=2;
-    if(job.order) { grid.goods-=2; job.cash+=9; job.wall+=2; }
+    job.live=false; job.ended=true; job.order=grid.goods>=2||job.reserved;
+    if(job.order) {
+        if(!job.reserved) grid.goods-=2;
+        job.cash+=9;
+        job.wall=std::min(9,job.wall+2);
+    }
     else { if(!job.extended) job.cash-=4; job.wall--; }
     grid.feed=0;
 }
