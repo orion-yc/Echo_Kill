@@ -39,6 +39,9 @@ struct Workshop {
 struct Ledger {
     int warehouse=1,regular=-1,locker=0;
     int mother=0; // nameplate, control core, complete machine, substitute
+    int extension=0, craneRights=0;
+    bool expand(int option);
+    bool expanded() const {return mother>=3&&extension&&craneRights;}
     bool lightsLost=false;
     bool transfer();
     void renew();

@@ -52,18 +52,20 @@ Forecast Ledger::forecast() const {
         f.parts-=2; ++f.runs; f.automated=true;
     }
     f.common+=f.runs*(2+int(improved)+int(bench.fitted(0,1)));
+    if(extension==1&&f.runs>0) ++f.common;
     if(n(Work::Refine) && !canRefine) return error(Issue::Locked);
     f.common-=2*n(Work::Refine);
     if(f.common<0) return error(Issue::Common,-f.common);
     f.refined+=2*n(Work::Refine);
-    f.wall=std::min(9,wall+n(Work::Repair)+int(bench.fitted(2,2)));
+    f.wall=std::min(9,wall+n(Work::Repair)+int(bench.fitted(2,2))+
+                    int(extension==2&&n(Work::Repair)>0));
     f.heat=std::max(0,heat-n(Work::Shop)-(bench.fitted(0,2)?f.runs:0));
     f.cash+=3*n(Work::Shop);
     return f;
 }
 
 bool Ledger::work() {
-    if(worked) return false;
+    if(worked||(day==14&&!expanded())) return false;
     auto f=forecast();
     if(f.issue!=Issue::None) return false;
     cash=f.cash; parts=f.parts; common=f.common; refined=f.refined;

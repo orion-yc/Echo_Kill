@@ -15,6 +15,8 @@ void cargo(Vector3 center);
 void dock_model(const Power& grid);
 void lift_model(const Lift& l);
 void shop_model(const Voyage& w,float t);
+void market_ui(Font ui,const Ledger& b,bool remote);
+void market_model(const Ledger& b);
 void bench_ui(Font ui,const Voyage& g);
 bool bench_check(std::string& report);
 bool upgrade_check(std::string& report);

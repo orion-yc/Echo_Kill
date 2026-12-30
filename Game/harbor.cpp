@@ -24,6 +24,7 @@ void Painter::draw(const Voyage& g,Camera3D cam,float t,int mask) const {
     dock_model(g.grid);
     lift_model(g.lift);
     shop_model(g,t);
+    market_model(g.book);
     wreck_model(g.grid);
     if(g.online!=1&&!g.book.rescued&&!g.book.worked)
         worker({2.75f,1.2f,-45.25f},PI,0,3,false);

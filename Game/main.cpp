@@ -158,6 +158,7 @@ int run(bool smoke) {
     bool writeError=false;
     bool history=false;
     bool chart=false;
+    bool market=false;
     int batch=0;
     int page=0;
     Session net;
@@ -245,6 +246,9 @@ int run(bool smoke) {
         ok=incident_check(route);
         log<<"incident: "<<route<<std::endl;
         if(!ok) return 27;
+        ok=expansion_check(route);
+        log<<"market walk: "<<route<<std::endl;
+        if(!ok) return 28;
     }
     int frame=0;
     bool captured=false;
@@ -284,6 +288,7 @@ int run(bool smoke) {
             }
         }
         if (IsKeyPressed(KEY_ESCAPE)) {
+            if(market){market=false;continue;}
             if(chart) {chart=false; continue;}
             if(history){ history=false; continue; }
             if(ledger && !world.book.failure) { ledger=false; continue; }
@@ -321,6 +326,9 @@ int run(bool smoke) {
             yaw=world.crew[0].driving ? world.course : world.crew[0].heading;
         }
         const auto& me=world.crew[viewed];
+        if(menu||world.job.live||world.job.ended) market=false;
+        if(!menu&&!world.job.live&&!world.job.ended&&world.book.day>=8&&IsKeyPressed(KEY_Y))
+            market=!market;
         const unsigned myBit=1u<<viewed;
         auto update=[&](Controls cmd){
             if(!menu&&!ledger&&!chart) {
@@ -349,7 +357,11 @@ int run(bool smoke) {
         if(world.job.live || world.job.ended) ledger=false;
         else if(!menu && world.book.failure) ledger=true;
         else if(!menu && IsKeyPressed(KEY_B)) { ledger=!ledger; history=false; }
-        if(chart) {
+        if(market) {
+            if(!viewed && !world.council.paused(net.present))
+                for(int i=1;i<=6;++i) if(IsKeyPressed(KEY_ZERO+i)) world.book.expand(i);
+            if(net.mode!=Session::Offline) update({});
+        } else if(chart) {
             if(IsKeyPressed(KEY_LEFT)) batch=next_record(world.book,batch,-1);
             if(IsKeyPressed(KEY_RIGHT)) batch=next_record(world.book,batch,1);
             if(!viewed && batch && batch==returned_on(world.book,world.book.day)) {
@@ -525,6 +537,9 @@ int run(bool smoke) {
                 }
             }
             if(chart) map_ui(ui,world.book,batch);
+            if(world.book.day>=8&&world.book.day<=14&&!world.job.live&&!world.job.ended)
+                label(world.book.expanded()?"扩建已完成":"Y  拆船市场  /  第十四夜前完成扩建",343,647,17,amber);
+            if(market) market_ui(ui,world.book,me.zone!=Zone::Market);
             if(net.mode!=Session::Offline && !chart) {
                 const auto& c=world.council;
                 label(c.paused(net.present)?"已暂停   P  继续":

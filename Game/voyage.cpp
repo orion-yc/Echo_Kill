@@ -37,6 +37,7 @@ static bool clear_path(Vector3 a,Vector3 b) {
 Act Voyage::target(int seat) const {
     const auto& p=crew[seat];
     if (p.driving) {
+        if(book.day>=8&&gap(boat,{19,.62f,-29.5f})<3.95f) return Act::Market;
         if(book.bench.fitted(1,1)&&gap(boat,{-18,.6f,-32})<4.1f) return Act::OldPier;
         if (gap(boat,port)<3.8f) return Act::Dock;
         if (gap(boat,wreck)<3.8f) return Act::Land;
@@ -71,6 +72,7 @@ std::string Voyage::action(int seat) const {
     if(target(seat)==Act::Call) return lift.moving()?"运行中":"召回升降机";
     if(target(seat)==Act::Bench) return book.worked?"收工改装":"排产一批";
     if(target(seat)==Act::OldPier) return "登上旧城";
+    if(target(seat)==Act::Market) return "拆船市场";
     if(target(seat)==Act::Search) return "打捞蓝图";
     if(target(seat)==Act::Rescue) return "救援求生员";
     if(target(seat)==Act::Desk) return "轮选委托";
@@ -85,6 +87,7 @@ std::string Voyage::action(int seat) const {
 }
 
 static bool can_walk(Vector3 pos,Zone where) {
+    if(where==Zone::Market && (pos.x<14.82f||pos.x>23.2f||pos.z< -33.8f||pos.z> -29.8f)) return false;
     if(where==Zone::OldCity && (pos.x< -21.7f||pos.x> -14.3f||pos.z< -37.7f||pos.z> -32.25f)) return false;
     if (where==Zone::Yard && (pos.x< -6.75f||pos.x>20.72f || pos.z>9.1f || pos.z < -4.25f)) return false;
     if (where==Zone::Wreck && (fabsf(pos.x)>3.7f || pos.z < -48.8f || pos.z > -39.25f)) return false;
@@ -149,6 +152,9 @@ void Voyage::tick(int seat,Controls pad,float dt) {
     }
     if (pad.use) {
         switch (target(seat)) {
+        case Act::Market:
+            p.driving=false;p.zone=Zone::Market;p.pos={19,1.2f,-30.3f};p.heading=0;
+            helm=-1;speed=0;boat={19,.62f,-27};course=PI;break;
         case Act::Rescue:
             book.rescued=true;book.cash+=3;
             book.wall=std::min(9,book.wall+1);
@@ -211,8 +217,9 @@ void Voyage::tick(int seat,Controls pad,float dt) {
         course += pad.side*dt*1.48f;
         speed += (pad.forward*(pad.forward>0 ? tow?5.6f:8.6f:4.f)-speed)*(1-std::exp(-dt*3));
         float x=std::clamp(boat.x+sinf(course)*speed*dt,-25.f,25.f);
-        if(boat.z>=-29.5f||fabsf(x+18.f)>5.5f) boat.x=x;
+        if((boat.z>=-29.5f||fabsf(x+18.f)>5.5f)&&(boat.z>=-27||fabsf(x-19.f)>5.8f)) boat.x=x;
         float boundary=fabsf(boat.x+18.f)<5.5f?-29.5f:-36.5f;
+        if(fabsf(boat.x-19.f)<5.8f) boundary=-27;
         boat.z=std::clamp(boat.z-cosf(course)*speed*dt,boundary,-7.f);
         p.pos=boat; p.heading=course;
         return;

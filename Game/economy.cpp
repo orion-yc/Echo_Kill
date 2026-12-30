@@ -25,6 +25,8 @@ Offer Ledger::quote(int buyer) const {
     if(verified && forgery()==buyer) o.pay+=3;
     if(negotiated) o.pay+=2;
     if(day>=8&&buyer==regular) o.pay+=2;
+    if(buyer==0&&craneRights==1) o.pay+=3;
+    if(buyer==2&&craneRights==2) o.pay+=4;
     return o;
 }
 bool Ledger::ship(int buyer) {
