@@ -17,17 +17,47 @@ if (!(Test-Path -LiteralPath $fontList) -or [IO.File]::ReadAllText($fontList) -c
     [IO.File]::WriteAllText($fontList,$literal)
 }
 $objects = @()
+$running = [Collections.Generic.Queue[object]]::new()
+function Finish-One {
+    $p=$running.Dequeue()
+    $p.WaitForExit()
+    $err=$p.ExitCode
+    $p.Dispose()
+    if($err) {throw "Compile failed ($err)"}
+}
 foreach ($unit in $sources) {
     $obj = Join-Path $objDir ($unit.BaseName + '.o')
     $objects += $obj
     $prev = Get-Item -LiteralPath $obj -ErrorAction SilentlyContinue
-    if ($Clean -or !$prev -or (($deps + $unit) | Where-Object LastWriteTimeUtc -gt $prev.LastWriteTimeUtc) -or
-        ($unit.Name -eq 'main.cpp' -and (Get-Item -LiteralPath $fontList).LastWriteTimeUtc -gt $prev.LastWriteTimeUtc)) {
+    $depFile="$obj.d"
+    $changed=$Clean -or !$prev -or !(Test-Path -LiteralPath $depFile)
+    if (!$changed) {
+        $paths=[IO.File]::ReadAllText($depFile) -replace '\\\r?\n',' ' -replace '\\ ',' '
+        $tracked=@($unit,(Get-Item -LiteralPath $PSCommandPath))
+        $tracked+=@($deps | Where-Object { $paths.Contains($_.Name) })
+        if ($paths.Contains('glyphs.inc')) {$tracked+=Get-Item -LiteralPath $fontList}
+        $changed=[bool]($tracked | Where-Object LastWriteTimeUtc -gt $prev.LastWriteTimeUtc)
+    }
+    if ($changed) {
         Write-Host "Compiling $($unit.Name)"
-        & $compiler -std=c++20 -O2 -Wall -Wextra -Wpedantic -Werror=return-type -Wno-missing-field-initializers -DNOMINMAX -DWIN32_LEAN_AND_MEAN -I "$engineRoot/include" -I $objDir -c $unit.FullName -o $obj
-        if ($LASTEXITCODE) { throw "Compile failed: $unit" }
+        $flags=@('-std=c++20','-O2','-Wall','-Wextra','-Wpedantic','-Werror=return-type',
+            '-Wno-missing-field-initializers','-DNOMINMAX','-DWIN32_LEAN_AND_MEAN',
+            '-MMD','-MF',$depFile,'-I',"$engineRoot/include",'-I',$objDir,'-c',$unit.FullName,'-o',$obj)
+        if ($PSVersionTable.PSVersion.Major -lt 7) {
+            & $compiler @flags
+            if ($LASTEXITCODE) {throw "Compile failed: $unit"}
+        } else {
+            if($running.Count -ge 4) {Finish-One}
+            $info=[Diagnostics.ProcessStartInfo]::new($compiler)
+            $info.UseShellExecute=$false
+            $info.CreateNoWindow=$true
+            $info.WindowStyle='Hidden'
+            foreach($flag in $flags){$info.ArgumentList.Add($flag)}
+            $running.Enqueue([Diagnostics.Process]::Start($info))
+        }
     }
 }
+while($running.Count) {Finish-One}
 $exe = Join-Path $outputDir 'Echo_Kill.exe'
 & $compiler -static -mwindows '-Wl,--no-insert-timestamp' @objects "$engineRoot/lib/libraylib.a" -lopengl32 -lgdi32 -lwinmm -lws2_32 -o $exe
 if ($LASTEXITCODE) { throw 'Link failed' }
