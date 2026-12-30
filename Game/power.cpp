@@ -46,7 +46,8 @@ void Voyage::advance(float dt) {
         }
         if(book.running && grid.press>=Power::pressTime) {
             book.running=false;
-            book.common+=book.improved?3:2;
+            book.common+=2+int(book.improved)+int(book.bench.fitted(0,1));
+            if(book.bench.fitted(0,2)) book.heat=std::max(0,book.heat-1);
             ++book.pressCount;
         }
         run_queue();

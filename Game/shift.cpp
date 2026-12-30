@@ -46,14 +46,18 @@ Forecast Ledger::forecast() const {
     f.parts+=n(Work::Salvage)*(3+salvageBonus);
     f.runs=n(Work::Press);
     f.parts-=2*(f.runs+n(Work::Repair));
+    if(f.parts<0 && bench.fitted(2,1)) {f.parts+=6; f.borrowed=true;}
     if(f.parts<0) return error(Issue::Parts,-f.parts);
-    f.common+=f.runs*(improved?3:2);
+    if(f.parts>=2 && bench.fitted(0,3)) {
+        f.parts-=2; ++f.runs; f.automated=true;
+    }
+    f.common+=f.runs*(2+int(improved)+int(bench.fitted(0,1)));
     if(n(Work::Refine) && !canRefine) return error(Issue::Locked);
     f.common-=2*n(Work::Refine);
     if(f.common<0) return error(Issue::Common,-f.common);
     f.refined+=2*n(Work::Refine);
-    f.wall=std::min(9,wall+n(Work::Repair));
-    f.heat=std::max(0,heat-n(Work::Shop));
+    f.wall=std::min(9,wall+n(Work::Repair)+int(bench.fitted(2,2)));
+    f.heat=std::max(0,heat-n(Work::Shop)-(bench.fitted(0,2)?f.runs:0));
     f.cash+=3*n(Work::Shop);
     return f;
 }
@@ -65,6 +69,7 @@ bool Ledger::work() {
     cash=f.cash; parts=f.parts; common=f.common; refined=f.refined;
     wall=f.wall; heat=f.heat; pressCount+=f.runs;
     pendingUpgrade=f.upgrade;
+    if(f.borrowed) bench.debt+=4;
     completed=15; worked=true;
     return true;
 }
@@ -74,6 +79,9 @@ bool Ledger::dawn() {
     if(!settled) settle();
     if(failure) return false;
     ++day;
+    cash-=bench.debt;
+    bench.debt=0;
+    if(cash<0) failure=1;
     canRefine=pressCount>=2;
     improved|=pendingUpgrade;
     pendingUpgrade=false;

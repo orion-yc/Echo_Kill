@@ -20,7 +20,7 @@ namespace {
 using Bytes=std::vector<unsigned char>;
 using Clock=std::chrono::steady_clock;
 constexpr unsigned signature=0x3E4b4545;
-constexpr unsigned saveVersion=4;
+constexpr unsigned saveVersion=5;
 constexpr unsigned limit=65536;
 
 // Only named fields cross the wire. No object layout, alignment or addresses.
@@ -76,7 +76,7 @@ struct Packet {
         for(auto& p:g.crew) {
             int z=int(p.zone);
             fields(p.pos,z,p.heading,p.carrying,p.walking,p.driving,p.mark,p.markTime);
-            if(z<0||z>2) throw std::runtime_error("zone");
+            if(z<0||z>3) throw std::runtime_error("zone");
             p.zone=Zone(z);
         }
     }
@@ -120,6 +120,7 @@ struct Packet {
                 if(v<0||v>3) throw std::runtime_error("mount");
             }
         }
+        if(version>=5) fields(b.bench.debt,b.bench.explored);
     }
 };
 

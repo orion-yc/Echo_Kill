@@ -12,6 +12,7 @@ struct Forecast {
     int cash=0,parts=0,common=0,refined=0,wall=0,heat=0;
     int runs=0;
     bool upgrade=false;
+    bool borrowed=false,automated=false;
 };
 struct Offer {
     int pay=0, amount=2, tier=1;
@@ -27,6 +28,8 @@ struct Workshop {
     int slots=1, queued=0;
     std::array<int,4> queueOwners{};
     bool sampleClaimed=false;
+    int debt=0;
+    bool explored=false;
     std::array<std::array<int,2>,3> mounts{};
     int pattern() const {return (dismantled*2+1)%3;}
     bool fitted(int station,int upgrade) const;

@@ -74,6 +74,8 @@ void ledger_ui(Font ui,const Voyage& g,int selected,bool host) {
     }
     write(problem?problem:TextFormat("工后预估    港币 %d    废件 %d    一级货 %d    二级货 %d    堤防 %d    风声 %d",
         f.cash,f.parts,f.common,f.refined,f.wall,f.heat),116,473,19,problem?gold:ivory);
+    if(f.borrowed) write("信用进货：赊购六份，次日付 4 币",675,515,17,gold);
+    else if(f.automated) write("机械臂自动生产一批",675,515,17,gold);
     if(!problem) write(b.ordered>=0?TextFormat("今日已交付：%s",buyers[b.ordered]):b.worked?
         "今日缺货，库存及门市收入已保留":gap>0?
         TextFormat("还缺 %d 箱%s，缺货时保留库存",gap,o.tier==1?"一级货":"二级货"):"库存充足，可以交货",

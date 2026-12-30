@@ -218,6 +218,9 @@ int run(bool smoke) {
         ok=tow_check(route);
         log<<"tow: "<<route<<std::endl;
         if(!ok) return 24;
+        ok=upgrade_check(route);
+        log<<"upgrade: "<<route<<std::endl;
+        if(!ok) return 25;
     }
     int frame=0;
     bool captured=false;
@@ -301,6 +304,7 @@ int run(bool smoke) {
                 if(IsKeyPressed(KEY_X)) cmd.machine=4;
                 if(IsKeyPressed(KEY_ONE)) cmd.machine=5;
                 if(IsKeyPressed(KEY_TWO)) cmd.machine=6;
+                for(int i=0;i<5;i++) if(IsKeyPressed(KEY_THREE+i)) cmd.machine=8+i;
                 if(IsKeyPressed(KEY_Z)) cmd.machine=7;
             }
             if(net.mode!=Session::Offline && IsKeyPressed(KEY_P))
@@ -436,7 +440,10 @@ int run(bool smoke) {
             power_status(ui,world.grid);
             if(world.target(viewed)==Act::Bench) bench_ui(ui,world);
             if(!world.job.live&&world.target(viewed)==Act::Cable)
-                label(world.tow?"拖架就绪，回艇返航":"F  手摇绞盘分两趟回收",459,494,21,amber);
+                label(world.tow?"拖架就绪，回艇返航":world.book.bench.fitted(1,2)?
+                    "F  重货绞盘一次回收":"F  手摇绞盘分两趟回收",459,494,21,amber);
+            if(me.driving && world.book.bench.fitted(1,1))
+                label("左前方蓝灯：旧城屋顶",42,220,18,amber);
             if(!world.job.live&&(world.tow||world.landed))
                 label(TextFormat("重件上岸 %d / 2    %s",world.landed,world.tow?"拖运中":""),
                     39,179,19,amber);

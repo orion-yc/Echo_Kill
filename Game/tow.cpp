@@ -6,7 +6,7 @@ namespace ek {
 void Voyage::unload_rig() {
     if(!tow||grid.recovered) return;
     tow=false;
-    landed=std::min(2,landed+1);
+    landed=std::min(2,landed+(book.bench.fitted(1,2)?2:1));
     if(landed==2) {
         grid.recovered=true;
         grid.crane=Power::craneTime;

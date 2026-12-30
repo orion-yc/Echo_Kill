@@ -28,6 +28,32 @@ void shop_model(const Voyage& w,float t){
     auto glow=w.book.beacon?lamp:red;
     DrawCylinder({14.5f,16.28f,-3.8f},.39f,.39f,.62f,14,glow);
     if(w.book.beacon) DrawSphereEx({14.5f,16.58f,-3.8f},.45f+.1f*sinf(4*t),10,16,lamp);
+    const auto& m=w.book.bench;
+    if(m.fitted(0,1)) {
+        for(int i=0;i<10;i++) {
+            float a=i*.628319f+w.grid.press*3.f;
+            DrawCylinderEx({-2.83f,2.52f,2.48f},{-2.83f,2.52f+.6f*cosf(a),2.48f+.6f*sinf(a)},.03f,.03f,8,red);
+        }
+    }
+    if(m.fitted(0,2)) DrawCube({-3.96f,3.38f,3.46f},1.81f,1.45f,2.93f,steel);
+    if(m.fitted(0,3)) {
+        Vector3 joint={-3.25f,4.14f,3.67f};
+        DrawCylinderEx({-4.52f,3.42f,3.67f},joint,.145f,.145f,10,red);
+        DrawCylinderEx(joint,{-2.62f,3.24f+.27f*sinf(t*2),3.67f},.11f,.1f,10,steel);
+    }
+    if(m.fitted(1,2)) DrawCylinderEx({3.5f,2.85f,-3.92f},{4.8f,2.85f,-3.92f},.46f,.46f,16,steel);
+    if(m.fitted(2,1)) for(int i=0;i<2;++i) cargo({2.7f,1.5f,7.3f+i*.7f});
+    if(m.fitted(2,2)) for(int i=0;i<7;++i) DrawCube({i-5.f,1.49f,-4.23f},.9f,.58f,.37f,steel);
+    for(int i=-1;i<=1;i++) {
+        DrawCube({-18.f+i*5.5f,-3.f,-38},5.1f,6.8f,6,steel);
+        for(int f=0;f<4;f++) DrawCube({-20.f+i*5.5f+f*1.26f,.19f,-34.95f},.86f,.38f,.1f,red);
+    }
+    DrawCube({-18,.31f,-35},8,1.78f,6,{53,65,69,255});
+    for(float x:{-21.75f,-14.25f}) {
+        DrawCylinder({x,1.2f,-37.7f},.1f,.15f,4,10,red);
+        if(m.fitted(1,1)) DrawSphere({x,5.2f,-37.7f},.33f,{78,232,255,255});
+    }
+    if(!m.explored) cargo({-18,1.5f,-36});
 }
 bool shop_check(std::string& report) {
     Voyage g;

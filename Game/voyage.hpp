@@ -6,8 +6,8 @@
 #include <vector>
 
 namespace ek {
-enum class Zone : int { Yard, Skiff, Wreck };
-enum class Act { None, Board, Dock, Land, Collect, Deliver, Press, Crane, Cable, Lift, Call, Pump, Desk, Signal, Bench };
+enum class Zone : int { Yard, Skiff, Wreck, OldCity };
+enum class Act { None, Board, Dock, Land, Collect, Deliver, Press, Crane, Cable, Lift, Call, Pump, Desk, Signal, Bench, OldPier, Search };
 struct Lift {
     float y=1.2f,goal=1.2f;
     unsigned riders=0;

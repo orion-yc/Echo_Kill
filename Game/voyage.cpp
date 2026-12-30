@@ -37,6 +37,7 @@ static bool clear_path(Vector3 a,Vector3 b) {
 Act Voyage::target(int seat) const {
     const auto& p=crew[seat];
     if (p.driving) {
+        if(book.bench.fitted(1,1)&&gap(boat,{-18,.6f,-32})<4.1f) return Act::OldPier;
         if (gap(boat,port)<3.8f) return Act::Dock;
         if (gap(boat,wreck)<3.8f) return Act::Land;
         return Act::None;
@@ -52,6 +53,8 @@ Act Voyage::target(int seat) const {
         if(gap(p.pos,{14.45f,9.2f,-3.8f})<1.75f) return Act::Signal;
     }
     if (helm==-1 && gap(p.pos,boat)<4.4f) return Act::Board;
+    if(p.zone==Zone::OldCity && !book.bench.explored && gap(p.pos,{-18,1.2f,-36})<1.6f)
+        return Act::Search;
     if (p.zone==Zone::Yard && gap(p.pos,{-3,1.2f,3.5f})<1.8f && grid.press<Power::pressTime)
         return Act::Press;
     if (p.zone==Zone::Yard && gap(p.pos,{3.65f,1.2f,-2.55f})<1.8f && !grid.recovered && job.core==-1)
@@ -65,6 +68,8 @@ std::string Voyage::action(int seat) const {
     if(target(seat)==Act::Lift) return lift.moving()?"升降中":lift.y>9?"下行":"上行 F 下行";
     if(target(seat)==Act::Call) return lift.moving()?"运行中":"召回升降机";
     if(target(seat)==Act::Bench) return book.worked?"收工改装":"排产一批";
+    if(target(seat)==Act::OldPier) return "登上旧城";
+    if(target(seat)==Act::Search) return "打捞蓝图";
     if(target(seat)==Act::Desk) return "轮选委托";
     if(target(seat)==Act::Signal) return book.beacon?"关闭信号灯":"开启信号灯";
     if(target(seat)==Act::Cable && (tow||landed)) return tow?"已上拖架":"请用绞盘";
@@ -77,6 +82,7 @@ std::string Voyage::action(int seat) const {
 }
 
 static bool can_walk(Vector3 pos,Zone where) {
+    if(where==Zone::OldCity && (pos.x< -21.7f||pos.x> -14.3f||pos.z< -37.7f||pos.z> -32.25f)) return false;
     if (where==Zone::Yard && (pos.x< -6.75f||pos.x>20.72f || pos.z>9.1f || pos.z < -4.25f)) return false;
     if (where==Zone::Wreck && (fabsf(pos.x)>3.7f || pos.z < -48.8f || pos.z > -39.25f)) return false;
     for(auto b:solids)
@@ -137,6 +143,11 @@ void Voyage::tick(int seat,Controls pad,float dt) {
     }
     if (pad.use) {
         switch (target(seat)) {
+        case Act::OldPier:
+            p.driving=false;p.zone=Zone::OldCity;p.pos={-18,1.2f,-32.7f};
+            p.heading=0;helm=-1;speed=0;boat={-18,.62f,-29.5f};course=PI; break;
+        case Act::Search:
+            book.bench.explored=true;++book.bench.blueprints;book.parts+=3;break;
         case Act::Pump:
             if(!book.worked&&!book.pump&&book.parts>0) {
                 --book.parts; book.wall=std::min(9,book.wall+1);book.pump=true;
@@ -189,8 +200,10 @@ void Voyage::tick(int seat,Controls pad,float dt) {
     if(p.driving) {
         course += pad.side*dt*1.48f;
         speed += (pad.forward*(pad.forward>0 ? tow?5.6f:8.6f:4.f)-speed)*(1-std::exp(-dt*3));
-        boat.x=std::clamp(boat.x+sinf(course)*speed*dt,-25.f,25.f);
-        boat.z=std::clamp(boat.z-cosf(course)*speed*dt,-36.5f,-7.f);
+        float x=std::clamp(boat.x+sinf(course)*speed*dt,-25.f,25.f);
+        if(boat.z>=-29.5f||fabsf(x+18.f)>5.5f) boat.x=x;
+        float boundary=fabsf(boat.x+18.f)<5.5f?-29.5f:-36.5f;
+        boat.z=std::clamp(boat.z-cosf(course)*speed*dt,boundary,-7.f);
         p.pos=boat; p.heading=course;
         return;
     }

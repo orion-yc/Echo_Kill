@@ -56,7 +56,7 @@ void main(){
     vec3 shine=vec3(.93,.92,.8)*pow(max(dot(normalize(s+v),n),0.),42.)*outdoor*(1.-rust);
     shine+=vec3(.24,.38,.43)*pow(1.-abs(dot(v,n)),4.)*metal;
     vec3 color=albedo*diffuse+shine;
-    if(tint.r>.98 && tint.g>.62) color=tint.rgb*1.28;
+    if((tint.r>.98 && tint.g>.62)||(tint.b>.98 && tint.g>.83)) color=tint.rgb*1.28;
     float fog=1.-exp(-.017*max(0.,distance(eye,pos)-5.));
     frag=vec4(mix(color,vec3(.56,.65,.68),fog),1.);
 }

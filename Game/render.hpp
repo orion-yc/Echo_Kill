@@ -17,6 +17,7 @@ void lift_model(const Lift& l);
 void shop_model(const Voyage& w,float t);
 void bench_ui(Font ui,const Voyage& g);
 bool bench_check(std::string& report);
+bool upgrade_check(std::string& report);
 void wreck_model(const Power& grid);
 Font load_ui();
 bool capture(const std::filesystem::path& dir,const char* name);
