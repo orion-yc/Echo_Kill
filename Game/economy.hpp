@@ -22,7 +22,19 @@ struct Receipt {
     bool inspection=false;
     std::array<Work,4> crew{};
 };
+struct Workshop {
+    int salvage=1, dismantled=0, symbol=0, blueprints=0;
+    int slots=1, queued=0;
+    std::array<int,4> queueOwners{};
+    bool sampleClaimed=false;
+    std::array<std::array<int,2>,3> mounts{};
+    int pattern() const {return (dismantled*2+1)%3;}
+    bool fitted(int station,int upgrade) const;
+    bool fit(int station,int upgrade);
+    bool remove(int station,int socket,bool afterWork);
+};
 struct Ledger {
+    Workshop bench;
     int day=1,cash=8,parts=2,common=0,refined=0,wall=5,heat=0;
     int waveBonus=0,salvageBonus=0,ordered=-1;
     int nextWave=0,nextCatch=0;

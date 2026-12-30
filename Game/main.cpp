@@ -212,6 +212,9 @@ int run(bool smoke) {
         ok=lift_check(route);
         log<<"lift: "<<route<<std::endl;
         if(!ok) return 21;
+        ok=bench_check(route);
+        log<<"bench: "<<route<<std::endl;
+        if(!ok) return 23;
     }
     int frame=0;
     bool captured=false;
@@ -290,10 +293,21 @@ int run(bool smoke) {
         const auto& me=world.crew[viewed];
         const unsigned myBit=1u<<viewed;
         auto update=[&](Controls cmd){
-            if(!menu&&!ledger&&!chart) cmd.barter=IsKeyPressed(KEY_T);
+            if(!menu&&!ledger&&!chart) {
+                cmd.barter=IsKeyPressed(KEY_T);
+                if(IsKeyPressed(KEY_X)) cmd.machine=4;
+                if(IsKeyPressed(KEY_ONE)) cmd.machine=5;
+                if(IsKeyPressed(KEY_TWO)) cmd.machine=6;
+                if(IsKeyPressed(KEY_Z)) cmd.machine=7;
+            }
             if(net.mode!=Session::Offline && IsKeyPressed(KEY_P))
                 cmd.pause=!(world.council.pause&myBit);
             net.step(world,cmd,std::min(GetFrameTime(),.05f));
+            if(!viewed&&world.book.settled&&available&&
+               world.book.bench.mounts!=resumed.bench.mounts&&!writeError){
+                writeError=!store_book(data,world.book);
+                if(!writeError) resumed=world.book;
+            }
         };
         if(!menu && !smoke && IsKeyPressed(KEY_M)) {
             chart=!chart;
@@ -417,6 +431,7 @@ int run(bool smoke) {
             if(net.mode!=Session::Offline) team_status(ui,world,net.present,viewed);
             if(net.mode==Session::Host) label(TextFormat("房间码  %s",net.code.c_str()),955,163,18,amber);
             power_status(ui,world.grid);
+            if(world.target(viewed)==Act::Bench) bench_ui(ui,world);
             if(world.book.beacon) {
                 label("堤灯开启    设备供电 75%",945,312,16,amber);
                 if(me.driving) {

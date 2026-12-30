@@ -31,7 +31,7 @@ bool Ledger::reserve(Work work,unsigned eligible) {
 Forecast Ledger::forecast() const {
     Forecast f{Issue::None,0,cash,parts,common,refined,wall,heat};
     if(worked) return f;
-    if(running) { f.issue=Issue::Busy; return f; }
+    if(running||bench.queued) { f.issue=Issue::Busy; return f; }
     int counts[int(Work::Count)]{};
     for(int i=0;i<4;++i) if(!(completed&(1<<i))) counts[int(jobs[i])]++;
     auto n=[&](Work work){ return counts[int(work)]; };
@@ -83,6 +83,7 @@ bool Ledger::dawn() {
     ordered=-1;
     worked=settled=inspected=false;
     pump=verified=negotiated=false;
+    bench.sampleClaimed=false;
     return true;
 }
 

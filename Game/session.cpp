@@ -19,7 +19,8 @@ namespace ek {
 namespace {
 using Bytes=std::vector<unsigned char>;
 using Clock=std::chrono::steady_clock;
-constexpr unsigned signature=0x3C4b4545;
+constexpr unsigned signature=0x3D4b4545;
+constexpr unsigned saveVersion=4;
 constexpr unsigned limit=65536;
 
 // Only named fields cross the wire. No object layout, alignment or addresses.
@@ -48,7 +49,8 @@ struct Packet {
     void controls(Controls& c) {
         fields(c.forward,c.side,c.yaw,c.use,c.run,c.drop,c.ping,c.special,c.start,c.duty,c.day);
         if(c.duty<-1||c.duty>3) throw std::runtime_error("duty");
-        fields(c.ballot,c.ready,c.pause,c.barter);
+        fields(c.ballot,c.ready,c.pause,c.barter,c.machine);
+        if(c.machine<0||c.machine>32) throw std::runtime_error("machine");
         if(c.ballot<-1||c.ballot>2||c.ready<-1||c.ready>1||c.pause<-1||c.pause>1)
             throw std::runtime_error("invalid ballot");
         c.forward=std::clamp(c.forward,-1.f,1.f);
@@ -84,7 +86,7 @@ struct Packet {
             job=Work(i);
         }
     }
-    void ledger(Ledger& b,unsigned version=3) {
+    void ledger(Ledger& b,unsigned version=saveVersion) {
         fields(b.day,b.cash,b.parts,b.common,b.refined,b.wall,b.heat,b.waveBonus,
                b.salvageBonus,b.ordered,b.nextWave,b.nextCatch,b.machines);
         if(b.day<1||b.day>21||b.ordered<-1||b.ordered>2) throw std::runtime_error("ledger");
@@ -103,6 +105,20 @@ struct Packet {
             item=Inquiry(i);
         }
         if(version>=3) fields(b.beacon,b.pump,b.verified,b.negotiated);
+        if(version>=4) {
+            auto& m=b.bench;
+            fields(m.salvage,m.dismantled,m.symbol,m.blueprints,m.slots,m.queued,m.sampleClaimed);
+            if(m.queued<0||m.queued>4||m.slots<1||m.slots>2||m.symbol<0||m.symbol>2)
+                throw std::runtime_error("workshop");
+            for(int& owner:m.queueOwners) {
+                field(owner);
+                if(owner<0||owner>3) throw std::runtime_error("queue owner");
+            }
+            for(auto& pair:m.mounts) for(int& v:pair) {
+                field(v);
+                if(v<0||v>3) throw std::runtime_error("mount");
+            }
+        }
     }
 };
 
@@ -205,7 +221,7 @@ static bool parse_book(const std::filesystem::path& file, Ledger& b) {
         std::ifstream in(file,std::ios::binary);
         unsigned header[3]{};
         if(!in.read(reinterpret_cast<char*>(header),sizeof header) ||
-           header[0]!=0x4b424b45 || header[1]<1 || header[1]>3) return false;
+           header[0]!=0x4b424b45 || header[1]<1 || header[1]>saveVersion) return false;
         Bytes contents((std::istreambuf_iterator<char>(in)),{});
         if(contents.empty()||checksum(contents)!=header[2]) return false;
         Packet packet{std::move(contents),0,true};
@@ -244,7 +260,7 @@ bool store_book(const std::filesystem::path& root,const Ledger& b) {
         Packet packet;
         Ledger copy=b;
         packet.ledger(copy);
-        const unsigned header[]={0x4b424b45u,3u,checksum(packet.bytes)};
+        const unsigned header[]={0x4b424b45u,saveVersion,checksum(packet.bytes)};
         auto tmp=root/"campaign.tmp", target=root/"campaign.ek";
         std::ofstream out(tmp,std::ios::binary|std::ios::trunc);
         out.write(reinterpret_cast<const char*>(header),sizeof header);
@@ -513,6 +529,7 @@ void Session::poll(Voyage& world) {
                     next.use|=link.cmd.use; next.ping|=link.cmd.ping; next.drop|=link.cmd.drop;
                     next.special|=link.cmd.special;
                     next.barter|=link.cmd.barter;
+                    if(!next.machine) next.machine=link.cmd.machine;
                     if(next.duty<0 && link.cmd.duty>=0) {next.duty=link.cmd.duty;next.day=link.cmd.day;}
                     if(next.day==link.cmd.day) {
                         if(next.ballot<0) next.ballot=link.cmd.ballot;
@@ -564,12 +581,13 @@ void Session::step(Voyage& world,Controls local,float dt) {
             if(!frozen) world.tick(i,cmd,dt);
             cmd.ping=cmd.use=cmd.drop=cmd.special=cmd.barter=false;
             cmd.duty=cmd.ballot=cmd.ready=cmd.pause=-1;
+            cmd.machine=0;
         }
         if(!frozen) world.advance(dt);
     }
     wire->elapsed+=dt;
     bool send_now=wire->elapsed>=.032f || local.use||local.drop||local.ping||local.special||
-        local.duty>=0||local.ballot>=0||local.ready>=0||local.pause>=0||local.barter;
+        local.duty>=0||local.ballot>=0||local.ready>=0||local.pause>=0||local.barter||local.machine;
     if(send_now) wire->elapsed=0;
     for(int i=0;i<4;++i) {
         auto& link=wire->links[i];

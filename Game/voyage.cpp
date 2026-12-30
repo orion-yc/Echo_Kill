@@ -44,6 +44,7 @@ Act Voyage::target(int seat) const {
     if (p.carrying && gap(p.pos,counter)<2.1f) return Act::Deliver;
     if (!p.carrying && owner==-1 && fabsf(p.pos.y-parcel.y)<.7f && gap(p.pos,parcel)<1.8f && clear_path(p.pos,parcel)) return Act::Collect;
     if(Lift::inside(p.pos)) return Act::Lift;
+    if(!job.live && fabsf(p.pos.y-5.2f)<.1f && gap(p.pos,{13.5f,5.2f,4.2f})<2.3f) return Act::Bench;
     if(p.pos.x>8.1f&&p.pos.x<11.3f&&p.pos.z>-2 && p.pos.z<-.4f&&fabsf(p.pos.y-lift.y)>.2f) return Act::Call;
     if(p.pos.y>9.f && !job.live) {
         if(gap(p.pos,{9,9.2f,2.8f})<1.96f) return Act::Pump;
@@ -63,6 +64,7 @@ Act Voyage::target(int seat) const {
 std::string Voyage::action(int seat) const {
     if(target(seat)==Act::Lift) return lift.moving()?"升降中":lift.y>9?"下行":"上行 F 下行";
     if(target(seat)==Act::Call) return lift.moving()?"运行中":"召回升降机";
+    if(target(seat)==Act::Bench) return book.worked?"收工改装":"排产一批";
     if(target(seat)==Act::Desk) return "轮选委托";
     if(target(seat)==Act::Signal) return book.beacon?"关闭信号灯":"开启信号灯";
     if(target(seat)==Act::Pump) return book.pump?"水泵已修好":book.parts?"修泵用一废件":"缺少废件";
@@ -88,7 +90,7 @@ void Voyage::tick(int seat,Controls pad,float dt) {
     p.markTime=std::max(0.f,p.markTime-dt);
     if(job.ended) return;
     if(lift.riders&(1u<<seat)) return;
-    if(online!=1 && (council.ready&(1u<<seat))) return;
+    if(!book.settled && online!=1 && (council.ready&(1u<<seat))) return;
     if(pad.duty>=0 && pad.duty<4 && pad.day==book.day && !job.live &&
        controller(pad.duty,online)==seat) {
         int old=int(book.jobs[pad.duty]);
@@ -97,6 +99,10 @@ void Voyage::tick(int seat,Controls pad,float dt) {
         return;
     }
     if(pad.start && seat==0 && can_begin()) { job.live=true; return; }
+    if(target(seat)==Act::Bench && (pad.machine||pad.use||pad.special||pad.barter)) {
+        operate(seat,pad.machine?pad.machine:pad.use?1:pad.special?2:3);
+        return;
+    }
     if(target(seat)==Act::Desk && !book.worked) {
         if(pad.special) { book.verified=true; return; }
         if(pad.barter) {
@@ -157,7 +163,10 @@ void Voyage::tick(int seat,Controls pad,float dt) {
         case Act::Deliver:
             if(!job.live && !book.reserve(Work::Salvage,assigned_to(seat,online))) break;
             owner=-2; p.carrying=false; ++delivered;
-            if(!job.live) grid.scrap=book.parts;
+            if(!job.live) {
+                grid.scrap=book.parts;
+                if(!book.bench.sampleClaimed) {++book.bench.salvage;book.bench.sampleClaimed=true;}
+            }
             break;
         case Act::Press:
             if(!job.live && !grid.paid) {

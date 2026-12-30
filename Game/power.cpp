@@ -45,6 +45,7 @@ void Voyage::advance(float dt) {
             book.common+=book.improved?3:2;
             ++book.pressCount;
         }
+        run_queue();
         grid.scrap=book.parts;
         grid.goods=book.common;
         return;

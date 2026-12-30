@@ -3,6 +3,15 @@
 namespace ek {
 void shop_model(const Voyage& w,float t){
     const Color steel{79,95,99,255}, red{162,54,27,255}, lamp{255,191,76,255};
+    DrawCube({13.5f,7.3f,4.78f},3.26f,.17f,1.87f,steel);
+    for(int i=0;i<3;i++){
+        DrawCylinderEx({12.65f+.85f*i,6.46f,3.88f},{12.65f+.85f*i,6.46f,3.61f},
+            .31f,.31f,14,w.book.bench.symbol==i?lamp:red);
+    }
+    if(w.book.bench.salvage>0) {
+        DrawCylinderEx({13,7.72f,4.5f},{14,7.72f,4.5f},.31f,.31f,12,red);
+        for(int i=0;i<6;i++) DrawCube({13+.19f*i,7.72f,4.5f},.052f,.74f,.7f,steel);
+    }
     DrawCube({13.7f,10.3f,6.2f},4,.11f,1.4f,{156,111,64,255});
     for(int i=0;i<3;++i) {
         DrawCube({12.64f+1.02f*i,10.38f,6},.65f,.05f,.62f,{220,211,181,255});
