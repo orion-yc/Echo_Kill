@@ -1,4 +1,5 @@
 #include "passage.hpp"
+#include "settings.hpp"
 #include <cmath>
 
 namespace ek {
@@ -14,7 +15,7 @@ Passage::Passage(int w,int n,int id,int tcp,int ending):week(w),count(n),index(i
     }
     logged=(week-1)*7;
 }
-int Passage::input(const Voyage& g,const Session& net,bool menu,bool entering,bool ledger,bool market,bool routes,
+int Passage::input(const Voyage& g,const Session& net,bool menu,bool entering,bool ledger,bool chart,bool market,bool routes,
                    const std::string& address){
     const double now=GetTime();
     if(!start) start=now;
@@ -47,6 +48,21 @@ int Passage::input(const Voyage& g,const Session& net,bool menu,bool entering,bo
         return -1;
     };
     if(now-start>(week==2&&!solo?285:90)) return fail("timeout");
+    const bool remap=count==3&&!host;
+    if(remap&&!entered) {
+        // Navigate the real options page. The third and second clients use
+        // different bindings even if the host allocated their seats in reverse.
+        const int keys[]={KEY_F9,KEY_TAB,KEY_UP,KEY_UP,KEY_ENTER,KEY_SPACE,KEY_F10};
+        if(week==1&&setupKey<int(std::size(keys))){
+            if(index==2&&setupKey==3)++setupKey;
+            int wanted=keys[setupKey];
+            key(wanted);
+            if(prior==wanted)++setupKey;
+            return 0;
+        }
+        if(prefs.keys[index==1?Book:Chart]!=KEY_SPACE||prefs.keys[Drop]!=(index==1?KEY_B:KEY_M))
+            return fail("binding not saved or restored");
+    }
     if(!entered&&menu&&net.mode==Session::Offline) {
         if(!host) {
             if(!entering)return key(KEY_J);
@@ -118,6 +134,7 @@ int Passage::input(const Voyage& g,const Session& net,bool menu,bool entering,bo
         entered=2;
         if(relay&&(!net.code.starts_with("R")||(!host&&net.code!=invite)))return fail("not relayed");
         log<<"ready seat="<<seat<<" day="<<d<<" cash="<<b.cash<<" wall="<<b.wall<<std::endl;
+        if(remap)log<<"loaded SPACE="<<(index==1?"book":"chart")<<" week="<<week<<std::endl;
     }
     if(menu) return key(KEY_ENTER);
     if(b.failure) return fail("company lost");
@@ -246,13 +263,39 @@ int Passage::input(const Voyage& g,const Session& net,bool menu,bool entering,bo
         return key(route==3&&d!=18?KEY_THREE:KEY_TWO);
     }
     if(routes) return key(KEY_K);
-    if(!ledger) return key(KEY_B);
+    if(chart)return fail("ready opened chart");
+    if(!ledger) {
+        if(remap&&readyStep>0&&readyStep<4)return fail("ready closed book");
+        return key(prefs.keys[Book]);
+    }
+    const bool ready=(g.council.ready&(1u<<seat))!=0;
+    if(count==3&&d==1){
+        if(host){
+            readySeen|=g.council.ready;
+            withdrawn|=readySeen&~g.council.ready;
+            if((withdrawn&6)!=6)return key(0);
+            if(!readyStep){
+                log<<"host saw two ready withdrawals PASS"<<std::endl;
+                readyStep=4;
+            }
+        }else if(readyStep==0&&ready)return fail("opening book readied order");
+    }
     const int orders[]={2,0,2,0,0,2,0};
     const int desired=b.final_vote()?route-1:orders[(d-1)%7];
     if(b.final_vote()&&!(b.routes()&(1u<<desired)))return fail("ending locked");
     if(d==21&&!b.worked&&controller(2,all)==seat&&b.jobs[2]!=Work::Refine) return key(KEY_F3);
     if(g.council.votes[seat]!=desired) return key(KEY_ONE+desired);
-    if(!solo&&!(g.council.ready&(1u<<seat))) return key(KEY_SPACE);
+    if(remap&&d==1&&readyStep<4){
+        if(readyStep==1||readyStep==3) {
+            if(ready==(readyStep==1))++readyStep;
+            if(readyStep==4)log<<"ready withdrawn, ledger still open PASS"<<std::endl;
+            return key(0);
+        }
+        key(KEY_F6);
+        if(prior==KEY_F6)++readyStep;
+        return 0;
+    }
+    if(!solo&&!ready) return key(remap?KEY_F6:KEY_SPACE);
     if(host&&g.council.approved(net.present)&&b.assignedBuyer==desired) return key(KEY_ENTER);
     return key(0);
 }

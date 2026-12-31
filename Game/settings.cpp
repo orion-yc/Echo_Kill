@@ -194,7 +194,9 @@ void Options::draw(Font ui) const{
         text(value.c_str(),879,y+8,19,on?gold:muted);
         if(on&&!keyboard){text("<",843,y+7,20,gold); text(">",1036,y+7,20,gold);}
     }
-    text(error[0]?error:keyboard?"回车改键，重复按键互换。数字、功能键与菜单快捷键固定。":
+    text(error[0]?error:keyboard&&draft.ready_key()==KEY_F6?
+        "空格已分配给账本或港图。联机按 F6 准备，再按一次取消。":
+        keyboard?"回车改键，重复按键互换。数字、功能键与菜单快捷键固定。":
         "上下选择，左右调整。画质控制阴影与海浪细节。",224,571,17,muted);
     DrawLine(220,607,1056,607,{60,86,89,255});
     text(listening?"ESC  取消改键":"F10  保存并应用         HOME  恢复默认         ESC  放弃修改",222,631,19,gold);

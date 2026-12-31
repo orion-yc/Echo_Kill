@@ -18,8 +18,10 @@ struct Passage {
     float previousZ=0,previousPress=0;
     int previousCash=0,previousParts=0,previousWall=0;
     int lastStage=-1;
+    int setupKey=0,readyStep=0;
+    unsigned readySeen=0,withdrawn=0;
     Passage(int w,int n,int id,int tcp,int ending=2);
-    int input(const Voyage& g,const Session& net,bool menu,bool entering,bool ledger,bool market,bool routes,
+    int input(const Voyage& g,const Session& net,bool menu,bool entering,bool ledger,bool chart,bool market,bool routes,
               const std::string& address);
 };
 }

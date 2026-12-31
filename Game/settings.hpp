@@ -14,6 +14,8 @@ struct Preferences {
     bool save(const fs::path& data) const;
     bool load(const fs::path& data);
     bool bind(int i,int code);
+    int ready_key() const {return keys[Book]==KEY_SPACE||keys[Chart]==KEY_SPACE?KEY_F6:KEY_SPACE;}
+    const char* ready_label() const {return ready_key()==KEY_F6?"F6":"空格";}
     std::string key(Binding b) const;
     std::string hint(std::string_view text) const;
     void display() const;

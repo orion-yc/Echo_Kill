@@ -143,6 +143,13 @@ Evidence 'Test/Votes/0/week-3/campaign.ek' "$test/Votes/0/week-3/campaign.ek"
 foreach($n in 1..4) {
     $id=[regex]::Match($log,"Passage-$n-[0-9]+").Value
     if(!$id){throw "Missing $n player record"}
+    if($n -eq 3 -and $log.Contains('PASS three-player book/chart remap')){
+        foreach($slot in 1,2){
+            foreach($file in 'settings.cfg','binding.png'){
+                Evidence "$id/$slot/$file" "$test/$id/$slot/$file"
+            }
+        }
+    }
     if($n -eq 2){
         foreach($week in 1..3){
             Evidence "$id/relay-week-$week.log" "$test/$id/relay-week-$week.log"

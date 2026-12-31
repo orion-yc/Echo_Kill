@@ -52,6 +52,16 @@ foreach($week in $FromWeek..3){
         $seat=$lines -match '^ready seat='
         if(@($seat).Count -ne 1 -or $seat[0] -notmatch '^ready seat=(\d) '){ throw "Missing seat for client $i" }
         $seats+=[int]$Matches[1]
+        if($Players -eq 3){
+            if($i){
+                $binding=if($i -eq 1){'book'}else{'chart'}
+                if($lines -cnotcontains "loaded SPACE=$binding week=$week"){throw "Missing $binding setting on restart"}
+                if($week -eq 1 -and ($lines -cnotcontains 'ready withdrawn, ledger still open PASS' -or
+                   !(Test-Path -LiteralPath "$base/$i/binding.png"))){throw "Missing withdrawal for $binding"}
+            }elseif($week -eq 1 -and $lines -cnotcontains 'host saw two ready withdrawals PASS'){
+                throw 'Host missed withdrawal'
+            }
+        }
         $diary=Import-Csv -LiteralPath "$base/$i/Voyages/week-$week.csv"
         if($week -eq 2 -and $Players -gt 1){
             $end=@($diary | Where-Object event -eq 'rush_end')
@@ -119,6 +129,7 @@ foreach($week in $FromWeek..3){
     }
 }
 if($FromWeek -eq 1){
+    if($Players -eq 3){Write-Host 'PASS three-player book/chart remap, ready withdrawals and restart'}
     Write-Host "VerifiedEnding $Ending Passage-$Players-$Port"
     Write-Host "PASS $Players instances; 21 receipts per seat, 2 restarts, $Ending ending; in-game journals verified"
 }else{

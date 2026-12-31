@@ -47,7 +47,8 @@ void ledger_ui(Font ui,const Voyage& g,int selected,bool host) {
                 votes+="P"+std::to_string(k+1)+(g.council.ready&(1u<<k)?"+ ":" ");
             write(open?votes.c_str():"未解锁",888,y+26,19,open?gold:muted);
         }
-        write(g.online==1?"1-3 选择    ENTER 开始终局任务":"1-3 投票    空格 准备    全员准备后房主按 ENTER",116,555,21,ivory);
+        write(g.online==1?"1-3 选择    ENTER 开始终局任务":
+            TextFormat("1-3 投票    %s 准备    全员准备后房主按 ENTER",prefs.ready_label()),116,555,21,ivory);
         return;
     }
     write(TextFormat("港币 %d    废件 %d    %s %d    二级货 %d    工人 %d    %s %d",
@@ -163,7 +164,7 @@ void ledger_ui(Font ui,const Voyage& g,int selected,bool host) {
              "改装需要开工前持有 12 币",654,562,17,muted);
     }
     write(g.online==1?"1 / 2 / 3  买家    F1 - F4  换岗    ENTER  开工交货    B  合上账本":
-        host && g.council.approved(g.online)?"全员就绪    ENTER 收工    空格 取消准备":
-        "1-3 投票    F1-F4 换岗    空格 准备或取消    + 已准备",116,609,18,gold);
+        host && g.council.approved(g.online)?TextFormat("全员就绪    ENTER 收工    %s 取消准备",prefs.ready_label()):
+        TextFormat("1-3 投票    F1-F4 换岗    %s 准备或取消    + 已准备",prefs.ready_label()),116,609,18,gold);
 }
 }

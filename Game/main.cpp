@@ -213,7 +213,7 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
     log << "Echo_Kill | offline | " << data << std::endl;
     if (!log) return 1;
     SetTraceLogLevel(LOG_WARNING);
-    if(!testing) prefs.load(data);
+    if(!testing||passage) prefs.load(data);
     if(passage) { prefs.quality=0;prefs.fps=0; }
     if(perf){ prefs.window=2;prefs.fps=0;prefs.tips=false; }
     Options options;
@@ -445,7 +445,7 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
         else journal.sample(GetTime(),world,net,playing,menu);
         if(perf) perf->arrange(world,net,yaw);
         if(passage) {
-            int result=passage->input(world,net,menu,entering,ledger,market,routes,ip);
+            int result=passage->input(world,net,menu,entering,ledger,chart,market,routes,ip);
             if(result<0) return 106;
             if(result>0) break;
         }
@@ -652,7 +652,7 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
             Controls plan{};
             if(!history&&(!book.worked||book.final_vote())) {
                 for(int i=0;i<3;i++) if(tapped(KEY_ONE+i)) plan.ballot=i;
-                if(net.mode!=Session::Offline && tapped(KEY_SPACE))
+                if(net.mode!=Session::Offline && tapped(prefs.ready_key()))
                     plan.ready=!(world.council.ready&myBit);
             }
             if(!history&&!book.worked) for(int i=0;i<4;i++) {
@@ -826,7 +826,7 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
                     preview.common<2?"货物不足，用 F1 至 F4 调整排班。":
                     "四人班表已就绪，可以交出两箱货。",55,187,17,RAYWHITE);
                 label(net.present==1?"1、2、3 选买家，回车交货并收工。":
-                    "1、2、3 投票，空格准备，房主回车。",55,220,17,RAYWHITE);
+                    TextFormat("1、2、3 投票，%s 准备，房主回车。",prefs.ready_label()),55,220,17,RAYWHITE);
                 label("每天扣租 7 币，账本能预估夜末余款。",55,258,16,amber);
             }
             if(net.mode!=Session::Offline) team_status(ui,world,net.present,viewed);
@@ -951,6 +951,10 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
         if(passage&&passage->doneAt>0&&frame!=world.book.day&&(!ending||age>=5.2f)) {
             if(!capture(data,TextFormat("day-%d.png",world.book.day))) return 107;
             frame=world.book.day;
+        }
+        if(passage&&passage->count==3&&passage->week==1&&passage->index&&ledger&&!captured) {
+            if(!capture(data,"binding.png"))return 169;
+            captured=true;
         }
         if(interfaceTest&&step%2&&step>=31&&step<=59) {
             if(step==43&&(!world.job.live||!world.job.extended||world.job.cash!=4))return 119;
