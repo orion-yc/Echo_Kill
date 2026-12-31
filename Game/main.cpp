@@ -4,6 +4,7 @@
 #include "archive.hpp"
 #include "trace.hpp"
 #include "invite.hpp"
+#include "acoustics.hpp"
 #include "raylib.h"
 #include "raymath.h"
 #include "rlgl.h"
@@ -150,6 +151,8 @@ int run(bool smoke) {
     SetExitKey(KEY_NULL);
     Painter painter;
     painter.init();
+    Soundscape audio;
+    if(!smoke) log<<"audio="<<audio.start()<<std::endl;
     for(auto program:{painter.surfaces,painter.sea,painter.sky,painter.depth})
         if(program.id==rlGetShaderIdDefault()||!IsShaderValid(program)) return 4;
     Voyage world;
@@ -485,6 +488,7 @@ int run(bool smoke) {
             if(world.book.route==2) cam={{-24+sinf(t*.18f)*4,13,29},{4,5,-6},{0,1,0},48,CAMERA_PERSPECTIVE};
             if(world.book.route==3) cam={{-10,3.6f,-16},{-3,1,-12},{0,1,0},48,CAMERA_PERSPECTIVE};
         }
+        if(!smoke) audio.listen(world,viewed,yaw,{},menu||world.council.paused(net.present));
         painter.draw(world,cam,t,menu?int(net.present):15);
         auto label = [&](const char* text,float x,float y,float size,Color c) {
             DrawTextEx(ui,text,{x,y},size,2,c);
@@ -681,6 +685,10 @@ int run(bool smoke) {
         view.grid.switch_to(2);
         if(!view.outage()||view.darkness()<.95f||view.rainfall()<.95f) return 35;
         shot("blackout.png",{11,7.14f,.24f},{13.65f,6.54f,3.64f},1,true);
+        view=Voyage{};
+        view.book.heat=3;
+        if(!view.book.work()||!view.book.ship(1)||!view.book.settle()||!view.book.inspected) return 36;
+        shot("inspection.png",{1.56f,3.32f,1.63f},{0,2.46f,6.37f},1,true);
     }
     painter.release();
     if (ui.texture.id!=GetFontDefault().texture.id) UnloadFont(ui);
@@ -691,6 +699,7 @@ int run(bool smoke) {
 }
 int main(int argc,char** argv) {
     try {
+        if(argc==2&&std::string(argv[1])=="--audio-test") return ek::acoustics_test();
         if(argc==3&&std::string(argv[1])=="--relay-test") return ek::relay_service(std::stoi(argv[2]),true);
         if(argc==2&&std::string(argv[1])=="--relay") return ek::relay_service(27078,false);
         if(argc==3&&std::string(argv[1])=="--invite-test") return ek::invite_test(std::stoi(argv[2]));

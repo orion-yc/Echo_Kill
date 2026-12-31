@@ -63,6 +63,7 @@ $exe = Join-Path $outputDir 'Echo_Kill.exe'
 if ($LASTEXITCODE) { throw 'Link failed' }
 Copy-Item -LiteralPath "$engineRoot/LICENSE" -Destination "$outputDir/raylib-LICENSE.txt"
 $materialDir=Get-LocalFolder "Builds/$Version/Content/Steel"
+Copy-Item -LiteralPath "$root/Assets/SOUND.txt" -Destination "$outputDir/Content"
 foreach($item in 'Diffuse.jpg','nor_gl.jpg','Rough.jpg','SOURCE.txt') {
     Copy-Item -LiteralPath "$root/Assets/Steel/$item" -Destination $materialDir
 }
