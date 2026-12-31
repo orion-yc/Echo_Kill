@@ -79,7 +79,7 @@ bool destiny_check(std::string& report) {
     return true;
 }
 bool Ledger::rescue_plan(int option){
-    if(day<15||worked||assisted==day) return false;
+    if(failure||day<15||worked||assisted==day) return false;
     switch(option){
     case 1:
         if(parts<2) return false;

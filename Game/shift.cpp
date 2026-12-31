@@ -4,7 +4,7 @@
 
 namespace ek {
 bool Ledger::assign(int worker,Work work) {
-    if(worker<0 || worker>=4 || worked || (completed&(1<<worker)) ||
+    if(failure || worker<0 || worker>=4 || worked || (completed&(1<<worker)) ||
        work<Work::Salvage || work>=Work::Count) return false;
     if(work==Work::Refine && !canRefine) return false;
     if(work==Work::Upgrade && (improved || std::find(jobs.begin(),jobs.end(),work)!=jobs.end())) return false;
@@ -13,7 +13,7 @@ bool Ledger::assign(int worker,Work work) {
 }
 
 bool Ledger::reserve(Work work,unsigned eligible) {
-    if(worked || (work!=Work::Press && work!=Work::Salvage)) return false;
+    if(failure || worked || (work!=Work::Press && work!=Work::Salvage)) return false;
     if(work==Work::Press && (running || parts<2)) return false;
     int which=-1;
     for(int i=0;i<4;i++) if((eligible&(1u<<i)) && !(completed&(1<<i))) {
@@ -30,7 +30,7 @@ bool Ledger::reserve(Work work,unsigned eligible) {
 
 Forecast Ledger::forecast() const {
     Forecast f{Issue::None,0,cash,parts,common,refined,wall,heat};
-    if(worked) return f;
+    if(worked||failure) return f;
     if(running||bench.queued) { f.issue=Issue::Busy; return f; }
     int counts[int(Work::Count)]{};
     for(int i=0;i<4;++i) if(!(completed&(1<<i))) counts[int(jobs[i])]++;
@@ -65,7 +65,7 @@ Forecast Ledger::forecast() const {
 }
 
 bool Ledger::work() {
-    if(worked||(day==14&&!expanded())) return false;
+    if(failure||worked||(day==14&&!expanded())) return false;
     auto f=forecast();
     if(f.issue!=Issue::None) return false;
     cash=f.cash; parts=f.parts; common=f.common; refined=f.refined;
@@ -80,7 +80,7 @@ bool Ledger::dawn() {
     if(!worked || day>=21) return false;
     if(!settled) settle();
     if(failure) return false;
-    if(day==7||day==14){
+    if((day==7||day==14)&&cash>=bench.debt){
         auto checkpoint=std::make_shared<Ledger>(*this);
         checkpoint->weekStart.reset();
         weekStart=std::move(checkpoint);
@@ -117,7 +117,7 @@ bool Voyage::tomorrow() {
         owner=-1; delivered=0;
         parcel={1.6f,1.2f,-43};
     }
-    if(book.day==8&&!book.mother) second_week();
+    if(!book.failure&&book.day==8&&!book.mother) second_week();
     return true;
 }
 

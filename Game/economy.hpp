@@ -45,6 +45,12 @@ struct Workshop {
 struct Ledger {
     // Host-only snapshot at the last week boundary. Never chain previous weeks.
     std::shared_ptr<const Ledger> weekStart;
+    // If repayment failed at dawn, the last day the player could change
+    // the outcome was yesterday. Do not retry from an insolvent checkpoint.
+    int retry_boundary() const {
+        const int lastChoice=day-int(failure==1&&!settled&&day>1);
+        return (lastChoice-1)/7*7;
+    }
     bool matches_start(const Ledger& prior) const;
     int port=0, sign=0, codex=0;
     int reputation=0, shadow=0, assisted=0, route=0, stage=0;

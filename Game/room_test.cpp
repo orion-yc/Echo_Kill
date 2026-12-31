@@ -2,6 +2,7 @@
 #include "portable.hpp"
 #include "render.hpp"
 #include "invite.hpp"
+#include "archive.hpp"
 #include <chrono>
 #include <fstream>
 #include <thread>
@@ -266,6 +267,29 @@ int invite_test(int port){
     }
     report<<"early delivery: withdrawal, rescue, unanimous 4/4, cash=20 wall=6 remaining="
           <<world.job.remaining<<" PASS"<<std::endl;
+    world=Voyage{};
+    world.online=host.present;
+    // Recreate the loan using normal bench actions. A peer's stale production
+    // request and the host's own input must both be rejected after repayment.
+    world.crew[0].pos={13.5f,5.2f,3.f};
+    for(int command:{2,3,11})world.tick(0,{.machine=command},.02f);
+    book.jobs.fill(Work::Repair);
+    if(!book.work()||!book.settle()||book.cash!=1||!world.tomorrow())return 155;
+    world.crew[1].pos={-2,1.2f,3.5f};
+    pump(10);
+    clients[0].step(replicas[0],{.use=true,.ballot=2,.ready=1},.04f);
+    host.step(world,{.duty=0,.ballot=1},.04f);
+    pump(10);
+    auto lost=[](const Voyage& v) {
+        return v.book.failure==1&&v.book.cash==-3&&!v.book.worked&&!v.book.receipts[1].day&&
+               !v.book.running&&v.book.jobs[0]==Work::Repair&&!v.council.ready&&!v.book.assignedBuyer;
+    };
+    if(!lost(world)||!lost(replicas[0])||!lost(replicas[1])||!lost(replicas[2]))return 156;
+    if(!retry_week(world,init_storage(true)))return 157;
+    pump(10);
+    for(int i=0;i<3;i++)if(replicas[i].book.day!=1||replicas[i].book.cash!=8||
+        replicas[i].book.failure||replicas[i].online!=15)return 158;
+    report<<"D2 debt failure: four seats locked at -3, retry D1 cash=8 PASS"<<std::endl;
     host.leave();
     for(int i=0;i<40 && clients[0].mode==Session::Client;i++){
         clients[0].poll(replicas[0]);

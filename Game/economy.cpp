@@ -89,7 +89,7 @@ void Ledger::renew(){
     }
 }
 bool Ledger::transfer(){
-    if(warehouse!=2||worked) return false;
+    if(failure||warehouse!=2||worked) return false;
     if(locker) {common+=locker;locker=0;return true;}
     if(common<2) return false;
     locker=2;common-=2;return true;

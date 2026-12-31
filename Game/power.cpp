@@ -47,7 +47,7 @@ void Voyage::extra(int seat) {
 }
 
 void Voyage::advance(float dt) {
-    if(job.ended || job.phase>0 || dt<=0) return;
+    if(book.failure || job.ended || job.phase>0 || dt<=0) return;
     shiftSeconds=std::min(3600.f,shiftSeconds+dt);
     move_lift(dt);
     grid.advance((job.live?std::min(dt,job.remaining):dt)*(book.beacon?.75f:1.f),job.battery);

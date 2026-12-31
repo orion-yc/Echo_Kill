@@ -43,6 +43,7 @@ void Voyage::decision(int option){
 void Voyage::file_result(){
     if(!job.campaign||!job.ended) return;
     book.cash=job.cash;book.wall=std::clamp(job.wall,0,9);
+    if(!book.wall)book.failure=2;
     book.mother=grid.recovered?3:job.core==-2?2:1;
     book.lightsLost=job.battery;
     if(book.mother==3) ++book.bench.blueprints;

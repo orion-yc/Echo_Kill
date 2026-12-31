@@ -548,8 +548,9 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
         const auto& me=world.crew[viewed];
         if(menu||world.job.live||world.job.ended) market=false;
         if(menu) routes=false;
-        if(!menu&&!chart&&!market&&!world.book.route&&world.book.day>=15&&tapped(KEY_K)) routes=!routes;
-        if(!menu&&!chart&&!routes&&!world.job.live&&!world.job.ended&&world.book.day>=8&&tapped(KEY_Y))
+        if(!menu&&!chart&&!market&&!world.book.route&&(!world.book.failure||world.book.failure==4)&&
+           world.book.day>=15&&tapped(KEY_K)) routes=!routes;
+        if(!menu&&!chart&&!routes&&!world.job.live&&!world.job.ended&&!world.book.failure&&world.book.day>=8&&tapped(KEY_Y))
             market=!market;
         const unsigned myBit=1u<<viewed;
         auto update=[&](Controls cmd){
@@ -840,10 +841,10 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
                 }
             }
             if(chart) map_ui(ui,world.book,batch,!viewed,world.council.paused(net.present));
-            if(!chart&&!history&&world.book.day>=8&&world.book.day<=14&&!world.job.live&&!world.job.ended)
+            if(!chart&&!history&&!world.book.failure&&world.book.day>=8&&world.book.day<=14&&!world.job.live&&!world.job.ended)
                 label(world.book.expanded()?"扩建已完成":"Y  拆船市场  /  第十四夜前完成扩建",343,647,17,amber);
             if(market) market_ui(ui,world.book,me.zone!=Zone::Market);
-            if(!chart&&!history&&world.book.day>=15 && !world.book.route)
+            if(!chart&&!history&&(!world.book.failure||world.book.failure==4)&&world.book.day>=15 && !world.book.route)
                 label("K   拔锚资格与补救",487,646,17,amber);
             if(routes) routes_ui(ui,world.book);
             if(world.book.route) finale_ui(ui,world,viewed);
@@ -979,6 +980,22 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
             captured &= capture(data,name);
             EndDrawing();
         };
+        Voyage failed;
+        auto lossFrame=[&](const char* name) {
+            BeginDrawing();
+            ClearBackground({10,19,26,255});
+            ledger_ui(ui,failed,failed.book.assignedBuyer,true);
+            captured &= capture(data,name);
+            EndDrawing();
+        };
+        auto creditDir=data/"Cycle"/"Credit";
+        if(!restore_book(creditDir,failed.book)||!failed.tomorrow()||failed.book.failure!=1)return 152;
+        lossFrame("debt-loss.png");
+        failed=Voyage{};
+        if(!restore_book(creditDir/"Rush",failed.book)||!failed.tomorrow())return 153;
+        failed.decision(3);failed.decision(1);failed.decision(2);failed.file_result();
+        if(failed.book.failure!=2)return 154;
+        lossFrame("rush-loss.png");
         checkOffer("orders-return.png",1);
         pricing=Voyage{};
         pricing.book.heat=3;pricing.book.wall=8;

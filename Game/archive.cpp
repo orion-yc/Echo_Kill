@@ -39,7 +39,7 @@ bool Profile::start(Voyage& g,int port) const {
     return true;
 }
 bool Ledger::matches_start(const Ledger& prior) const {
-    const int boundary=(day-1)/7*7;
+    const int boundary=retry_boundary();
     if(!boundary||prior.day!=boundary||prior.port!=port||prior.sign!=sign||prior.codex!=codex||
        !prior.settled||!prior.worked||prior.running||prior.failure)return false;
     for(int i=0;i<boundary;++i)
@@ -51,7 +51,7 @@ bool Ledger::matches_start(const Ledger& prior) const {
 bool retry_week(Voyage& g,const fs::path& dir){
     auto& b=g.book;
     if(!b.failure&&!(b.day==14&&!b.expanded()&&!b.worked)) return false;
-    int week=(b.day-1)/7+1;
+    int week=b.retry_boundary()/7+1;
     if(week==1) {
         Profile start{b.sign,b.codex};
         return start.start(g,b.port);
@@ -62,6 +62,66 @@ bool retry_week(Voyage& g,const fs::path& dir){
     if(!b.matches_start(recovered.book))return false;
     if(!recovered.tomorrow()) return false;
     g=recovered;
+    return true;
+}
+static bool opening_loss(const fs::path& dir,std::string& report) {
+    auto credit=[](Voyage& w) {
+        w.crew[0].pos={13.5f,5.2f,3.f};
+        for(int n:{2,3,11})w.tick(0,{.machine=n},.02f);
+        return w.book.bench.fitted(2,1);
+    };
+    Voyage w;
+    auto& b=w.book;
+    report="D1 credit";
+    if(!credit(w))return false;
+    b.jobs.fill(Work::Repair);
+    if(!b.work()||b.ship(0)||!b.settle()||b.cash!=1||b.bench.debt!=4||
+       !w.tomorrow()||b.failure!=1||b.cash!=-3)return false;
+    auto bypass=b;
+    for(int i=0;i<4;i++)bypass.assign(i,Work::Shop);
+    bool opened=bypass.work();
+    if(opened)bypass.settle();
+    report="D2 cash=-3, work="+std::to_string(opened)+" final cash="+std::to_string(bypass.cash)+
+           " failure="+std::to_string(bypass.failure);
+    if(opened||!bypass.failure||bypass.cash!=-3||bypass.receipts[1].day||
+       !retry_week(w,dir)||b.day!=1||b.cash!=8)return false;
+    report="D2 after repayment with exactly zero coins";
+    if(!credit(w))return false;
+    b.jobs={Work::Repair,Work::Repair,Work::Repair,Work::Shop};
+    if(!b.work()||!b.settle()||b.cash!=4||!w.tomorrow()||b.failure||b.cash||
+       !b.assign(0,Work::Salvage)||!b.work())return false;
+    w=Voyage{};
+    fs::create_directories(dir/"Rush");
+    for(int buyer:{2,0,2,0,0,2,0}) {
+        report="thin wall day="+std::to_string(b.day)+" wall="+std::to_string(b.wall);
+        if(!b.assign(3,Work::Salvage)||!b.work()||!b.ship(buyer)||!b.settle())return false;
+        if(b.day==7&&!store_book(dir/"Rush",b))return false;
+        if(!w.tomorrow())return false;
+    }
+    report="D8 wall="+std::to_string(b.wall);
+    if(b.wall!=1)return false;
+    w.decision(3);w.decision(1);w.decision(2);w.file_result();
+    if(b.wall||b.failure!=2||b.work()||!retry_week(w,dir)||w.job.phase!=1||b.wall!=1)return false;
+    report="D14 borrowing must not lock the player into a failed D15 start";
+    w=Voyage{};
+    for(int buyer:{2,0,2,0,0,2,0})
+        if(!b.work()||!b.ship(buyer)||!b.settle()||!w.tomorrow())return false;
+    w.decision(3);w.decision(3);w.decision(1);w.file_result();
+    if(!b.expand(1)||!b.expand(3)||!b.expand(5)||!credit(w))return false;
+    for(int repairs:{1,4,2,2,2,3,4}) {
+        report="credit day="+std::to_string(b.day)+" parts="+std::to_string(b.parts)+
+            " cash="+std::to_string(b.cash)+" wall="+std::to_string(b.wall);
+        for(int i=0;i<4;i++)
+            if(!b.assign(i,i<repairs?Work::Repair:b.day==8&&i==3?Work::Upgrade:Work::Salvage))return false;
+        if(!b.work()||b.ship(0)||!b.settle()||b.failure)return false;
+        if(b.day!=14&&!w.tomorrow())return false;
+    }
+    fs::create_directories(dir);
+    report+=" cash="+std::to_string(b.cash)+" debt="+std::to_string(b.bench.debt);
+    if(b.cash!=1||b.bench.debt!=4||!store_book(dir,b)||!restore_book(dir,b)||!w.tomorrow()||
+       b.day!=15||b.cash!=-3||b.failure!=1||!retry_week(w,dir)||b.day!=8||
+       b.cash!=81||b.failure||w.job.phase!=1)return false;
+    report="D2 debt -3 locked, 0 continued; D8 wall 0 retry; D14 reload -> D15 debt -3 -> D8 cash=81 PASS";
     return true;
 }
 bool cycle_check(std::string& report) {
@@ -132,7 +192,8 @@ bool cycle_check(std::string& report) {
     if(!restore_book(failed,w.book)||w.book.failure!=4||!retry_week(w,failed))return false;
     if(w.book.day!=15||w.book.failure||!w.book.expanded()||w.book.receipts[14].day||
         w.book.receipts[13].day!=14||w.book.cash!=w.book.receipts[13].cash)return false;
-    report="D8/D14/D15 retry, D7 other voyage rejected (4 vs 10 parts), collection retained, island and hospital ship reset inventory";
+    if(!opening_loss(dir/"Credit",report))return false;
+    report+="; weekly retry, other voyage rejected (4 vs 10 parts), collection and new ports passed";
     return true;
 }
 int recovery_test() {

@@ -1,7 +1,7 @@
 #include "render.hpp"
 namespace ek {
 bool Ledger::expand(int option) {
-    if(day<8||day>14||worked||mother<1) return false;
+    if(failure||day<8||day>14||worked||mother<1) return false;
     int cost=0;
     if(option==1||option==2){
         if(mother>=3) return false;

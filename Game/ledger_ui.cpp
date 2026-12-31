@@ -15,6 +15,23 @@ void ledger_ui(Font ui,const Voyage& g,int selected,bool host) {
     DrawRectangle(78,45,1124,5,gold);
     write(TextFormat("%s  /  第 %02d 天",b.port==1?"孤岛":b.port==2?"病船":"七号泊位",b.day),116,76,29,ivory);
     write(TextFormat("今夜潮汐 %d    堤防 %d/9    风声 %d/4",b.swell(),b.wall,b.heat),695,82,22,gold);
+    if(b.failure&&!b.settled) {
+        const bool debt=b.failure==1;
+        write("开工前停业",117,159,22,gold);
+        write(debt?"船队收回赊款，作坊破产":"停电委托结束，海堤失守",117,213,32,ivory);
+        if(debt&&b.day>1){
+            int last=b.receipts[b.day-2].cash;
+            write(TextFormat("昨夜余款 %d 币    今早还款 %d 币    现欠 %d 币",last,last-b.cash,-b.cash),
+                  117,302,22,ivory);
+            write("可在前一天增加门市收入，或少用废件，避免自动赊购。",117,375,20,muted);
+        }else{
+            write(TextFormat("堤防 %d / 9    余款 %d 币",b.wall,b.cash),117,302,22,ivory);
+            write("重试时优先保住订单，或在多人任务中搜救沉船右舷。",117,375,20,muted);
+        }
+        write("今日还未开工，未扣租金。按 TAB 可查看此前的收支。",117,474,20,muted);
+        write(host?TextFormat("R  从第 %d 天重试",b.retry_boundary()+1):"等待房主重试",117,609,21,gold);
+        return;
+    }
     if(b.final_vote()) {
         const char* endings[]={"守港人","独立船厂","影子商会"};
         const char* goal[]={"将母机并入公共电网","用吊机将作坊改成拖船","以账簿换取秘密航线"};
@@ -124,7 +141,8 @@ void ledger_ui(Font ui,const Voyage& g,int selected,bool host) {
             "尚未扩建：请房主按 Y 进入市场，完成设备、车间和吊机分配。";
     write(problem?problem:TextFormat("工后    港币 %d    废件 %d    %s %d    二级货 %d    堤防 %d    风声 %d",
         f.cash,f.parts,b.port==2?"维修件":"一级货",f.common,f.refined,f.wall,f.heat),116,473,19,problem?gold:ivory);
-    if(f.borrowed) write("赊购六份，明日还 4 币",879,473,17,gold);
+    if(f.borrowed&&b.day<21) write(outcome.receipt.day&&!outcome.failure&&outcome.receipt.cash<4?
+        "明早还 4 币，将破产":"赊购六份，明日还 4 币",879,473,17,gold);
     else if(f.automated) write("机械臂代产一批",879,473,17,gold);
     if(!problem&&outcome.receipt.day) {
         const auto& r=outcome.receipt;

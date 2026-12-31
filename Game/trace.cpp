@@ -31,7 +31,7 @@ TradeEffects trade_effects(const Ledger& b,int through) {
 int Ledger::trust() const {return trade_effects(*this).trust;}
 int Ledger::passage() const {return trade_effects(*this).passage;}
 bool Ledger::inquire(Inquiry action) {
-    if(worked||settled||!returned_on(*this,day)||action<=Inquiry::None||action>Inquiry::Negotiate) return false;
+    if(failure||worked||settled||!returned_on(*this,day)||action<=Inquiry::None||action>Inquiry::Negotiate) return false;
     auto& current=inquiries[(day-4)/3];
     if(action==Inquiry::Negotiate) {
         if(current!=Inquiry::Investigate) return false;
@@ -209,7 +209,7 @@ void map_ui(Font ui,const Ledger& b,int selected,bool host,bool paused){
     }
     DrawRectangle(102,461,688,136,{21,47,54,255});
     if(s.recovery){
-        const bool open=!b.worked&&s.recoveryDay==b.day;
+        const bool open=!b.failure&&!b.worked&&s.recoveryDay==b.day;
         mark(TextFormat("第 %02d 天  /  %s",s.recoveryDay,clue(s.buyer)),119,475,18,RAYWHITE);
         mark(TextFormat("%s    %s",inquiry_name(s.action),consequence(s.action,s.buyer)),119,512,18,
              s.action==Inquiry::Accuse?red:gold);
