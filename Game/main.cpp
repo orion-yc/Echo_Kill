@@ -221,7 +221,7 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
     const bool chinese = GetGlyphInfo(ui,0x9508).value == 0x9508;
     SetExitKey(KEY_NULL);
     Painter painter;
-    painter.init(prefs.quality);
+    painter.init(ui,prefs.quality);
     Soundscape audio;
     if(!testing||perf) {
         log<<"audio="<<audio.start()<<std::endl;
@@ -1018,6 +1018,19 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
             EndDrawing();
         };
         shot("dock-before.png",{-12,10,-21},{5,5,1});
+        for(int branch:{4,1,3}){
+            view=Voyage{};
+            if(!restore_book(data/"Inquiries"/std::to_string(branch),view.book))return 159;
+            auto shipment=trace(view.book,chart_record(view.book,false));
+            if(shipment.code!=70012||shipment.recovery!=2||shipment.handoff!=(branch==3?0:2))return 160;
+            shot(branch==4?"desk-closed.png":branch==1?"desk-open.png":"desk-unknown.png",
+                {.29f,3.46f,3.42f},{.56f,3.48f,8.94f});
+            if(branch==4) {
+                view.crew[0].heading=PI;
+                auto cam=follow(view,0,PI,.09f);
+                shot("desk-player.png",cam.position,cam.target,1,true);
+            }
+        }
         for(int branch:{4,1}){
             view=Voyage{};
             view.online=branch==4?3:1;

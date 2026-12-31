@@ -304,8 +304,8 @@ static bool room_frame(const Voyage& g, const Session& net, bool host) {
     InitWindow(1280,720,"Echo_Kill");
     if(!IsWindowReady()) return false;
     Painter paint;
-    paint.init();
     Font ui=load_ui();
+    paint.init(ui);
     BeginDrawing();
     paint.draw(g,follow(g,net.seat,0,.4f),1.4f,net.present);
     team_status(ui,g,net.present,net.seat);

@@ -87,7 +87,7 @@ void industry(const Voyage& g){
         }
         rlPopMatrix();
     }
-    rack({-3.52f,1.2f,8.71f},3);
+    rack({-4.58f,1.2f,8.71f},3);
     rack({8.14f,9.2f,8.57f},5);
     rack({11.6f,5.2f,8.67f},5);
     rack({16.8f,1.18f,-35.94f},5);

@@ -377,14 +377,7 @@ void dock_base() {
     box(0,4.51f,-.13f,2.6f,.12f,.15f,bulb);
     box(0,4.51f,.4f,2.6f,.12f,.15f,bulb);
     box(0,2.28f,6.56f,4.98f,.09f,1.32f,{139,92,56,255});
-    box(0,3.32f,9.08f,4.62f,2.37f,.14f,blackiron);
-    box(0,3.32f,8.99f,4.47f,2.22f,.05f,blue);
-    for(int i=0;i<=8;i++) box(.52f*i-2.08f,3.32f,8.953f,.012f,2.12f,.008f,zinc);
-    for(int i=0;i<5;i++) box(0,2.38f+i*.47f,8.953f,4.36f,.012f,.008f,zinc);
-    for(int i=0;i<3;i++) {
-        pipe({1.45f,3.3f,8.94f},{-.2f-.45f*i,2.64f+i*.65f,8.94f},.018f,paint);
-        box(-.2f-.45f*i,2.64f+i*.65f,8.91f,.105f,.105f,.08f,bulb);
-    }
+    dispatch_desk();
     box(-2.91f,2.13f,3.5f,.24f,.71f,1.45f,blackiron);
 }
 void dock_model(const Voyage& world) {

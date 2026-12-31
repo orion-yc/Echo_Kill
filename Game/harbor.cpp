@@ -2,7 +2,6 @@
 #include "raymath.h"
 #include "rlgl.h"
 #include "trace.hpp"
-#include "settings.hpp"
 #include <cmath>
 #include <stdexcept>
 
@@ -41,6 +40,7 @@ static void geometry(const Voyage& g,Camera3D cam,float t,int mask,float age) {
     const int ending=g.book.stage==3?g.book.route:0;
     if(ending==1)lower_quarter(age);
     dock_model(g);
+    if(returned_on(g.book,g.book.day))returned_crate();
     if(g.book.sign){
         const Color styles[]={{197,142,69,255},{84,203,169,255},{228,138,63,255},{123,111,191,255}};
         DrawCube({0,5,-.07f},3.3f,.62f,.18f,styles[g.book.sign]);
@@ -113,6 +113,7 @@ void Painter::draw(const Voyage& g,Camera3D cam,float t,int mask,float endTime) 
         EndShaderMode();
     }
     Camera3D sun{{-40,59,-50},{5,2,-16},{0,1,0},76,CAMERA_ORTHOGRAPHIC};
+    update_dispatch(g.book);
     BeginTextureMode(shadow);
     ClearBackground(WHITE);
     BeginMode3D(sun);
@@ -179,6 +180,7 @@ void Painter::draw(const Voyage& g,Camera3D cam,float t,int mask,float endTime) 
     } else district.draw(surfaces);
     skyline(t,lit,true);
     EndShaderMode();
+    draw_dispatch(g.book);
     EndMode3D();
     for(int i=4;i<=7;i++) {rlActiveTextureSlot(i);rlDisableTexture();}
     rlActiveTextureSlot(0);
@@ -194,19 +196,6 @@ void Painter::draw(const Voyage& g,Camera3D cam,float t,int mask,float endTime) 
             DrawRectangle(int(point.x)-2,int(point.y)-8,4,16,RAYWHITE);
             DrawRectangle(int(point.x)-8,int(point.y)-2,16,4,RAYWHITE);
         }
-    }
-    int last=chart_record(g.book,false);
-    if(last && cam.position.z>0 && cam.position.z<6.48f &&
-       cam.target.z>cam.position.z && fabsf(cam.position.x)<3.5f) {
-        auto shown=trace(g.book,last);
-        Vector2 marker=GetWorldToScreen({-.2f-.45f*shown.buyer,2.64f+shown.buyer*.65f,8.91f},cam);
-        DrawRing(marker,11,14,0,360,28,ORANGE);
-        auto tag=GetWorldToScreen({-1.1f,2.48f,5.92f},cam);
-        auto key=prefs.keys[Chart]==KEY_SPACE?"SPACE":prefs.key(Chart);
-        auto text=TextFormat("%s   # %05d",key.c_str(),shown.code);
-        int width=MeasureText(text,20);
-        DrawRectangle(int(tag.x)-width/2-12,int(tag.y)-17,width+24,34,{230,212,172,255});
-        DrawText(text,int(tag.x)-width/2,int(tag.y)-10,20,{37,37,31,255});
     }
     for(int i=0;i<4;++i) if(mask&(1<<i)) {
         const auto& p=g.crew[i];

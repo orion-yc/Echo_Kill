@@ -292,7 +292,8 @@ void main(){
 }
 )glsl";
 
-void Painter::init(int quality){
+void Painter::init(Font font,int quality){
+    signFont=font;
     const char* files[]={"Content/Steel/Diffuse.jpg","Content/Steel/nor_gl.jpg","Content/Steel/Rough.jpg"};
     for(int i=0;i<3;++i){
         steel[i]=LoadTexture(files[i]);
@@ -320,6 +321,7 @@ void Painter::detail(int quality) {
 }
 void Painter::release(){
     structure.release();district.release();actors.release();
+    if(dispatch.id)UnloadRenderTexture(dispatch);
     for(auto texture:steel) UnloadTexture(texture);
     UnloadShader(depth); UnloadRenderTexture(shadow);
     UnloadModel(ocean); UnloadShader(sky);

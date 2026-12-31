@@ -73,6 +73,11 @@ if($log.Contains('D4 sale -> 70041, return -> 70013')){
         Evidence "Test/Interface/$name.png" "$test/Interface/$name.png"
     }
 }
+if(Test-Path -LiteralPath "$test/desk-player.png") {
+    foreach($name in 'desk-open','desk-closed','desk-unknown','desk-player') {
+        Evidence "Test/$name.png" "$test/$name.png"
+    }
+}
 if($log.Contains('BEGIN TestRelayRecovery')){
     if(!$log.Contains('PASS TestRelayRecovery') -or !$log.Contains('resumed and sold to buyer 2')){
         throw 'Missing relay recovery or refusal evidence'
