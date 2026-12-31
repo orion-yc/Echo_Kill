@@ -552,7 +552,8 @@ void Session::poll(Voyage& world) {
             if(world.job.core==i) world.job.core=-1;
             wire->keys[i]={};
             world.held&=~(1u<<i);
-            world.crew[i]={};
+            world.lift.riders&=~(1u<<i);
+            world.crew[i]=arrival(i);
             world.council.votes[i]=0;
         }
         if(wire->server!=INVALID_SOCKET) incoming=accept(wire->server,nullptr,nullptr);
@@ -592,7 +593,7 @@ void Session::poll(Voyage& world) {
                 app.s=INVALID_SOCKET;
                 present|=1u<<index;
                 world.held&=~(1u<<index);
-                if(!reconnect) world.crew[index].pos.x=index==1?-1.f:index==2?1.f:2.f;
+                // A friend takes over the partner in place, even on an elevator.
             }
         }
     }

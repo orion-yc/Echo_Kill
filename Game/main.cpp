@@ -497,7 +497,7 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
                 if(IsKeyPressed(KEY_RIGHT)) page=std::min((book.day-1)/7,page+1);
             } else if(viewed==0 && !world.council.paused(net.present)) {
                 if(IsKeyPressed(KEY_L)) book.transfer();
-                if(book.failure && IsKeyPressed(KEY_R)) {
+                if((book.failure||(book.day==14&&!book.expanded()&&!book.worked)) && IsKeyPressed(KEY_R)) {
                     if(!retry_week(world,data)) {
                         net.notice="找不到匹配的周起点，请检查备份";
                         menu=true;ledger=false;EnableCursor();continue;
@@ -537,7 +537,6 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
             if(world.job.ended && viewed==0 && IsKeyPressed(KEY_R)) {
                 if(world.job.campaign) {world.file_result();ledger=true;continue;}
                 world=Voyage{};
-                for(int i=1;i<4;i++) world.crew[i].pos.x=i==1?-1.f:i-1.f;
                 yaw=0; pitch=.39f;
                 continue;
             }
@@ -635,8 +634,8 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
             if(net.mode==Session::Host) label(TextFormat("房间码  %s",net.code.c_str()),955,163,18,amber);
             if(net.mode==Session::Offline&&!world.job.live)
                 label("F2 - F4  接管伙伴",956,53,17,amber);
-            if(net.mode!=Session::Offline&&!world.book.rescued&&!world.book.worked)
-                label("额外委托  /  搜救沉船右舷",34,148,17,amber);
+            if(net.mode!=Session::Offline&&!world.book.rescued&&!world.book.worked&&!world.job.live)
+                label("额外委托  /  搜救沉船右舷",34,guide?367:172,17,amber);
             power_status(ui,world.grid);
             weather_hud(ui,world);
             if(world.target(viewed)==Act::Bench) bench_ui(ui,world);

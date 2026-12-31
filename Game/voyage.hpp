@@ -68,6 +68,11 @@ struct Mariner {
     float actionTime=0;
     bool running=false;
 };
+inline Mariner arrival(int seat) {
+    Mariner worker;
+    worker.pos.x=seat==1?-1.f:seat==2?1.f:seat==3?2.f:0.f;
+    return worker;
+}
 struct Controls {
     float forward=0, side=0, yaw=0;
     bool use=false, run=false, drop=false, ping=false, special=false, start=false;
@@ -106,7 +111,7 @@ struct Voyage {
     Ledger book;
     Power grid;
     Contract job;
-    std::array<Mariner,4> crew{};
+    std::array<Mariner,4> crew{arrival(0),arrival(1),arrival(2),arrival(3)};
     Vector3 boat{0,.62f,-7.0f};
     float course=0, speed=0;
     int helm=-1, delivered=0;

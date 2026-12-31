@@ -95,6 +95,9 @@ void ledger_ui(Font ui,const Voyage& g,int selected,bool host) {
         case Issue::None: break;
         default: problem="工位不可用，请调整排班";
     }
+    if(b.day==14&&!b.expanded())
+        problem=host?"尚未扩建：按 Y 进入市场，完成设备、车间和吊机分配。资金不足可按 R 从第八天重试。":
+            "尚未扩建：请房主按 Y 进入市场，完成设备、车间和吊机分配。";
     write(problem?problem:TextFormat("工后预估    港币 %d    废件 %d    一级货 %d    二级货 %d    堤防 %d    风声 %d",
         f.cash,f.parts,f.common,f.refined,f.wall,f.heat),116,473,19,problem?gold:ivory);
     if(f.borrowed) write("信用进货：赊购六份，次日付 4 币",675,515,17,gold);

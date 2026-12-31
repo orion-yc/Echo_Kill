@@ -1,0 +1,31 @@
+param([ValidatePattern('^[A-Za-z0-9_-]+$')][string]$Version='Dev',[switch]$NoBuild,
+      [switch]$Campaigns,[switch]$Performance)
+. "$PSScriptRoot/Environment.ps1"
+if (!$NoBuild) { & "$PSScriptRoot/Build.ps1" -Version $Version }
+$base=Get-LocalFolder "Builds/$Version/UserData/Test"
+$exe=Join-Path $buildRoot "$Version/Echo_Kill.exe"
+$runId=[datetime]::UtcNow.ToString('yyyyMMdd-HHmmss')
+$record="$base/regression-$runId.txt"
+$binary=(Get-FileHash -LiteralPath $exe).Hash
+"SHA256 $binary" | Set-Content -LiteralPath $record
+function Check-Run([string]$script,[hashtable]$flags=@{}) {
+    if((Get-FileHash -LiteralPath $exe).Hash -cne $binary) {throw 'EXE changed during regression'}
+    $label="$script " + (($flags.GetEnumerator() | ForEach-Object {"$($_.Key)=$($_.Value)"}) -join ' ')
+    Write-Host "Checking $label"
+    "BEGIN $label" | Add-Content -LiteralPath $record
+    & "$PSScriptRoot/$script.ps1" -Version $Version -NoBuild @flags 6>&1 | Out-File -LiteralPath $record -Append -Encoding utf8
+    "PASS $label" | Add-Content -LiteralPath $record
+}
+Check-Run Test
+Check-Run TestAudio
+Check-Run TestUI
+Check-Run TestRoom
+Check-Run TestRoom @{Relay=$true}
+Check-Run TestFleet
+if($Campaigns) {
+    Check-Run TestPassage
+    Check-Run TestPassage @{Players=4}
+}
+if($Performance) { Check-Run TestPerformance }
+if((Get-FileHash -LiteralPath $exe).Hash -cne $binary) {throw 'EXE changed during regression'}
+Write-Host "Passed: $record"

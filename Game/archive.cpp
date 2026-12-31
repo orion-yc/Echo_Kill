@@ -40,7 +40,7 @@ bool Profile::start(Voyage& g,int port) const {
 }
 bool retry_week(Voyage& g,const fs::path& dir){
     auto& b=g.book;
-    if(!b.failure) return false;
+    if(!b.failure&&!(b.day==14&&!b.expanded()&&!b.worked)) return false;
     int week=(b.day-1)/7+1;
     if(week==1) {
         Profile start{b.sign,b.codex};
@@ -87,12 +87,21 @@ bool cycle_check(std::string& report) {
     report="D8 retry after flood";
     if(!w.book.work()||!w.book.settle()||!w.book.failure||!retry_week(w,dir))return false;
     if(w.book.day!=8||w.book.cash!=funds||!w.job.live||w.book.receipts[7].day)return false;
+    report="D14 retry without expansion";
+    w.decision(1);w.decision(3);w.decision(1);w.file_result();
+    for(int i=8;i<14;++i) {
+        if(!w.book.work())return false;
+        w.book.ship(bids[i-8]);
+        if(!w.book.settle()||!w.tomorrow())return false;
+    }
+    if(w.book.day!=14||w.book.work()||!retry_week(w,dir)||w.book.day!=8||
+       w.book.cash!=funds||w.book.receipts[7].day||!w.job.live)return false;
     report="D15 retry after no available route";
     auto failed=root/"Votes"/"0";
     if(!restore_book(failed,w.book)||w.book.failure!=4||!retry_week(w,failed))return false;
     if(w.book.day!=15||w.book.failure||!w.book.expanded()||w.book.receipts[14].day||
         w.book.receipts[13].day!=14||w.book.cash!=w.book.receipts[13].cash)return false;
-    report="D8/D15 retry, collection retained, island and hospital ship reset inventory";
+    report="D8/D14/D15 retry, collection retained, island and hospital ship reset inventory";
     return true;
 }
 int recovery_test() {

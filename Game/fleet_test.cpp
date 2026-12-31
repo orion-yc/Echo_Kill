@@ -37,6 +37,8 @@ int fleet_test(int count,int index,int port) {
                     continue;
                 }
                 if(!boarded && w.target(1)==Act::Board) boarded=cmd.use=true;
+                else if(!boarded&&w.crew[1].pos.x<-.26f)cmd.side=1;
+                else if(!boarded&&w.crew[1].pos.x>.26f)cmd.side=-1;
                 else if(!boarded||w.helm==1) cmd.forward=1;
             }
             if(w.helm==1 && w.boat.z<-12 && (!pilot||left)) {cmd.ready=1;cmd.ballot=0;}
@@ -56,7 +58,8 @@ int fleet_test(int count,int index,int port) {
         }
         if(confirmed&&w.council.paused(all)&&++grace>(index?30:10)) return 0;
     }
-    log<<"timeout: "<<net.present<<" seat="<<net.seat<<" helm="<<w.helm<<" votes="<<w.council.ready<<std::endl;
+    log<<"timeout: "<<net.present<<" seat="<<net.seat<<" helm="<<w.helm<<" votes="<<w.council.ready
+       <<" pilot="<<w.crew[1].pos.x<<","<<w.crew[1].pos.z<<std::endl;
     return 106;
 }
 }

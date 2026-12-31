@@ -16,6 +16,7 @@ int invite_test(int port){
     std::array<Session,4> clients;
     std::array<Voyage,4> replicas;
     Voyage world;
+    world.crew[2].pos={13.55f,5.2f,3.3f};
     if(host.join("bad",port)||host.notice.empty()||!host.open(port,true)) return 51;
     for(int i=0;i<4;++i) {
         if(!clients[i].join(host.code,port)) return 52;
@@ -31,6 +32,8 @@ int invite_test(int port){
         if(i<3 && clients[i].seat!=i+1) return 53;
     }
     if(host.present!=15||clients[3].notice!="房间已满") return 54;
+    if(world.target(2)!=Act::Bench||replicas[1].target(2)!=Act::Bench) return 77;
+    report<<"P3 joined at occupied mezzanine workstation PASS"<<std::endl;
     for(int k=0;k<24;k++) {
         for(int j=0;j<3;j++) {
             clients[j].poll(replicas[j]);
@@ -171,6 +174,9 @@ int room_test(const std::string& role,int port) {
         if(proxy&&host&&net.notice=="中继已就绪"&&file.tellp()==0)
             file<<"listening or connecting "<<port<<std::endl;
         if(net.mode==Session::Offline || (host && claimed && net.present!=3)) return 42;
+        // The contested crate fixture starts with both players at the counter.
+        // Don't let the AI walk away while the second process is starting.
+        if(host&&!claimed&&net.present==1) continue;
         Controls input{};
         if(net.present==3) {
             if(!requested && (!host || net.queued_use(1))) {
@@ -183,6 +189,8 @@ int room_test(const std::string& role,int port) {
                 claimed=true;
                 if(!host){
                     if(!boarding && g.target(1)==Act::Board) input.use=boarding=true;
+                    else if(!boarding && g.crew[1].pos.x<-.26f) input.side=1;
+                    else if(!boarding && g.crew[1].pos.x>.26f) input.side=-1;
                     else if(!boarding||g.helm==1) input.forward=1;
                 }
                 if(g.helm==1 && g.crew[1].driving && g.boat.z < -12 && g.crew[0].pos.z>4 &&
