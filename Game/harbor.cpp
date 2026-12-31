@@ -87,8 +87,10 @@ static void geometry(const Voyage& g,Camera3D cam,float t,int mask) {
         }
         if(p.driving) foot.y+=.05f+.045f*sinf(t*2.7f);
         if(Vector3Distance(cam.position,Vector3Add(foot,{0,1.48f,0}))>.6f) {
-            float stride=p.running?1.36f*sinf(t*14):sinf(t*9.4f);
-            worker(foot,p.heading,p.walking?stride:0,i,p.carrying,p.gesture,phase,p.driving);
+            float speed=p.carrying?2.6f:p.running?5.4f:3.8f;
+            if(!(g.online&(1<<i)))speed*=.74f;
+            float cycle=t*(speed>4?2.35f:speed>3?2.05f:1.67f)+i*.23f;
+            worker(foot,p.heading,p.walking?speed:0,i,p.carrying,p.gesture,phase,p.driving,cycle);
         }
     }
 }

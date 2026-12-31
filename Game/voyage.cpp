@@ -263,13 +263,14 @@ void Voyage::tick(int seat,Controls pad,float dt) {
         if(Lift::inside(dest) && (lift.moving()||fabsf(dest.y-lift.y)>.08f)) return;
         if(can_walk(dest,p.zone)) p.pos=dest;
     };
+    const Vector3 oldPosition=p.pos;
     Vector3 next=p.pos;
     next.x+=sinf(p.heading)*step;
     walk(next);
     next=p.pos;
     next.z-=cosf(p.heading)*step;
     walk(next);
-    p.walking=true;
+    p.walking=Vector3DistanceSqr(p.pos,oldPosition)>0.f;
     p.running=pad.run&&!p.carrying;
 }
 

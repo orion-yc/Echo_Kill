@@ -57,7 +57,7 @@ foreach($file in 'boot.log','resume.log','recovery.log','audio.log','harbor.wav'
         'Interface/boot.log','Interface/keys.png','Interface/ui-16.png','Interface/ui-21.png','Interface/ui-23.png',
         'title.png','view.png','chart.png','history.png','chart-reopened.png','chart-closed.png',
         'Interface/ui-24.png','Interface/ui-29.png','orders.png','orders-return.png','orders-inspection.png','orders-short.png',
-        'trip-01.png','trip-05.png','crew-front.png',
+        'trip-01.png','trip-05.png','crew-front.png','crew-back.png','crew-stride.png','crew-step.png',
         'crew-tools.png','dock-before.png','dock-after.png','day-counter.png','storm-return.png',
         'blackout.png','inspection.png','rescue.png','ending-1.png','ending-2.png','ending-3.png','ending-4.png'){
     Evidence "Test/$file" "$test/$file"

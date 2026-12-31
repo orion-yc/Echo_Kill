@@ -809,9 +809,9 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
         checkOffer("orders-inspection.png",1);
         pricing.book.assign(1,Work::Shop);
         checkOffer("orders-short.png",1);
-        auto shot=[&](const char* name,Vector3 pos,Vector3 target,int actors=0,bool hud=false) {
+        auto shot=[&](const char* name,Vector3 pos,Vector3 target,int actors=0,bool hud=false,float time=7.f) {
             BeginDrawing();
-            painter.draw(view,{pos,target,{0,1,0},48,CAMERA_PERSPECTIVE},7.f,actors);
+            painter.draw(view,{pos,target,{0,1,0},48,CAMERA_PERSPECTIVE},time,actors);
             if(hud) {
                 power_status(ui,view.grid);
                 weather_hud(ui,view);
@@ -834,13 +834,20 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
         shot("old-city.png",{-13.5f,4,-25},{-18,2,-36});
         shot("market.png",{14.8f,3.72f,-26},{19,2,-34.5f});
         shot("machine.png",{-.18f,2.87f,1.11f},{-3.26f,2.34f,3.22f});
+        view=Voyage{};
         for(int i=0;i<4;i++){
-            view.crew[i].pos={-3.6f+i*1.36f,1.2f,-2.3f};
+            view.crew[i].pos={-3.87f+i*1.18f,1.2f,-3.35f};
             view.crew[i].heading=0;
         }
-        shot("crew-front.png",{-1.62f,2.76f,-6.63f},{-1.6f,2.1f,-2.3f},15);
+        shot("crew-front.png",{-2.10f,2.6f,-7.16f},{-2.10f,2.12f,-3.35f},15);
         for(auto& actor:view.crew) actor.heading=PI;
-        shot("crew-back.png",{-1.62f,2.76f,-6.63f},{-1.6f,2.1f,-2.3f},15);
+        shot("crew-back.png",{-2.10f,2.6f,-7.16f},{-2.10f,2.12f,-3.35f},15);
+        view.crew[0].heading=PI*.5f;
+        view.crew[0].pos={-3.68f,1.2f,-2.15f};
+        view.crew[0].walking=view.crew[0].running=true;
+        shot("crew-stride.png",{-3.23f,2.37f,-5.23f},{-3.68f,2.06f,-2.15f},1,false,16.f/2.35f);
+        shot("crew-step.png",{-3.23f,2.37f,-5.23f},{-3.68f,2.06f,-2.15f},1,false,16.17f/2.35f);
+        view.crew[0].walking=view.crew[0].running=false;
         view.crew[0].carrying=true;
         view.crew[0].pos={11.f,9.2f,3.53f};
         view.crew[0].heading=-.31f;

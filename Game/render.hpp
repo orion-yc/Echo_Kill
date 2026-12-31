@@ -32,7 +32,7 @@ void industry(const Voyage& w);
 void instruments(const Voyage& w,float t);
 void skyline(float t,bool lit,bool moving);
 void dock_base();
-void worker(Vector3 pos,float yaw,float walk,int seat,bool carrying,int gesture=0,float phase=0,bool driving=false);
+void worker(Vector3 pos,float yaw,float speed,int seat,bool carrying,int gesture=0,float phase=0,bool driving=false,float cycle=0);
 void boat_model(Vector3 pos,float heading,float time);
 void cargo(Vector3 center);
 void dock_model(const Power& grid);

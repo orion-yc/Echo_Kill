@@ -10,11 +10,11 @@ constexpr Color blackiron{36,47,51,255}, zinc{121,132,130,255}, orange{191,78,31
     paint{208,157,63,255}, bulb{255,195,88,255}, blue{45,89,105,255};
 bool outfit=false;
 void box(float x,float y,float z,float w,float h,float d,Color c) {
-    if(outfit) c.a=250;
+    if(outfit&&c.a==255) c.a=250;
     DrawCube({x,y,z},w,h,d,c);
 }
 void pipe(Vector3 a, Vector3 b,float r,Color c){
-    if(outfit) c.a=250;
+    if(outfit&&c.a==255) c.a=250;
     DrawCylinderEx(a,b,r,r,10,c);
 }
 void frame(Vector3 p,float yaw){
@@ -98,12 +98,11 @@ void boat_model(Vector3 p, float heading, float t) {
     rlPopMatrix();
 }
 
-void worker(Vector3 p,float yaw,float walk,int seat,bool carrying,int gesture,float phase,bool driving) {
+void worker(Vector3 p,float yaw,float speed,int seat,bool carrying,int gesture,float phase,bool driving,float cycle) {
     using namespace tailor;
     static constexpr Color coats[]={{153,67,37,255},{49,83,92,255},{170,129,66,255},{78,92,70,255}};
     const Color trousers{49,57,60,255},leather{58,44,35,255},sole{27,29,28,255};
     auto coat=coats[seat%4];
-    coat.a=250;
     const auto action=Act(gesture);
     const bool tool=action==Act::Pump||action==Act::Bench||action==Act::Cable;
     const float motion=sinf(PI*phase);
@@ -114,28 +113,68 @@ void worker(Vector3 p,float yaw,float walk,int seat,bool carrying,int gesture,fl
     const float widths[]={1.f,.89f,.96f,1.065f};
     const float heights[]={1.f,.94f,1.023f,.975f};
     rlScalef(widths[seat],heights[seat],.94f);
-    const float bounce=.047f*fabsf(walk);
+    const bool running=speed>4;
+    const float contact=running?.34f:.48f;
+    const float rate=running?2.35f:speed>3?2.05f:1.67f;
+    const float halfStep=speed*contact/(2*rate*.94f);
+    const float walk=speed>0?cosf((cycle+.25f-.5f*contact)*2*PI):0;
+    const float bounce=speed>0?(running?.045f:.022f)*sinf(cycle*4*PI):0;
     const float crouch=tool?.17f*motion:action==Act::Collect?.26f*motion:0.f;
     for (float side:{-1.f,1.f}) {
-        const float hip=side*.13f, step=side*walk;
-        const Vector3 knee{hip,.49f-crouch*.44f,-.21f*step-.04f-crouch};
-        Vector3 ankle{hip,.14f+.12f*std::max(step,0.f),-.29f*step};
-        limb({hip,.91f-crouch,0},knee,.126f,trousers);
-        DrawSphereEx(knee,.104f,6,9,blackiron);
-        box(hip,knee.y,knee.z-.097f,.153f,.142f,.065f,{60,65,59,255});
-        limb(knee,ankle,.105f,trousers);
+        const float hip=side*.13f;
+        const float footCycle=fmodf(cycle+(side>0?0:.5f),1.f);
+        const float swing=std::max(0.f,(footCycle-contact)/(1-contact));
+        const float lift=speed>0?sinf(swing*PI):0;
+        // In stance the boot travels backwards at ground speed. The return
+        // stroke lifts the heel and brings the knee forward under the hip.
+        const float stride=footCycle<contact?1-2*footCycle/contact:2*swing*swing*(3-2*swing)-1;
+        const Vector3 pelvis{hip,.91f-crouch+bounce,0};
+        const Vector3 ankle{hip,.14f+lift*(running?.32f:.153f),-halfStep*stride};
+        Vector3 knee=Vector3Lerp(pelvis,ankle,.51f);
+        const float length=Vector3Distance(pelvis,ankle);
+        const float bend=sqrtf(std::max(.0025f,.401f*.401f-.25f*length*length));
+        knee.z-=bend;
+        knee.y-=bend*ankle.z/std::max(.2f,pelvis.y-ankle.y);
+        garment(pelvis,knee,ankle,trousers,false);
+        const Vector3 pad=Vector3Lerp(knee,Vector3Lerp(pelvis,ankle,.5f),.2f);
         rlPushMatrix();
-        rlTranslatef(hip,ankle.y-.14f,ankle.z);
+        rlTranslatef(hip,pad.y,pad.z);
+        rlRotatef(atan2f(pelvis.z-ankle.z,pelvis.y-ankle.y)*RAD2DEG,1,0,0);
+        rlTranslatef(0,0,-.072f);
+        form(blackiron,{{-.119f,.052f,.028f},{-.086f,.089f,.065f},{-.035f,.102f,.079f},
+                        {.047f,.106f,.076f},{.098f,.089f,.055f},{.118f,.057f,.032f}});
+        for(float y:{-.048f,-.012f,.024f,.06f})
+            pipe({-.058f,y,-.074f},{.058f,y,-.074f},.009f,{78,83,69,255});
+        rlPopMatrix();
+        // The leather shaft bends with the lower leg. Only the foot and sole
+        // pivot off the floor at toe-off; the two parts overlap at the ankle.
+        rlPushMatrix();
+        rlTranslatef(hip,ankle.y,ankle.z);
+        rlRotatef(atan2f(knee.z-ankle.z,knee.y-ankle.y)*RAD2DEG,1,0,0);
+        form(leather,{{-.061f,.068f,.079f},{-.007f,.095f,.099f},{.055f,.095f,.097f,0,.005f},
+             {.101f,.107f,.108f,0,.004f},{.152f,.113f,.113f},{.167f,.114f,.112f},{.174f,.081f,.08f}});
+        form(sole,{{.143f,.114f,.113f},{.158f,.116f,.115f},{.166f,.114f,.113f}});
+        for(int i=0;i<3;i++){
+            const float z=-.093f-.006f*i,y=i*.036f;
+            for(float s:{-1.f,1.f})
+                pipe({-.038f*s,y,z},{.038f*s,y+.035f,z-.006f},.0048f,{146,119,85,255});
+        }
+        rlPopMatrix();
+        rlPushMatrix();
+        rlTranslatef(hip,ankle.y,ankle.z);
+        rlRotatef(-lift*(1-swing)*(running?56.f:25.f),1,0,0);
+        rlTranslatef(0,-.14f,0);
         form(sole,{{0,.079f,.148f,-.048f},{.017f,.098f,.169f,-.048f},{.048f,.096f,.168f,-.048f}});
         form(leather,{{.044f,.096f,.168f,-.048f},{.086f,.093f,.16f,-.048f},{.12f,.087f,.147f,-.039f},
-             {.159f,.084f,.106f,-.002f},{.21f,.089f,.096f,0,.006f},{.28f,.101f,.103f,0,.008f},
-             {.307f,.097f,.102f},{.32f,.068f,.071f}});
-        for(int i=0;i<4;i++)pipe({-.039f,.135f+.025f*i,-.128f+.011f*i},{.039f,.14f+.025f*i,-.128f+.011f*i},.005f,zinc);
+             {.159f,.091f,.103f,-.002f},{.20f,.07f,.078f}});
         rlPopMatrix();
     }
     rlTranslatef(0,bounce-crouch,0);
-    rlTranslatef(0,.87f,0);rlRotatef(-3.5f*fabsf(walk)-14*crouch,1,0,0);rlTranslatef(0,-.87f,0);
-    form(coat,{{.785f,.12f,.1f},{.8f,.237f,.166f},{.828f,.247f,.175f,0,.012f},
+    rlTranslatef(0,.87f,0);
+    rlRotatef(-(running?12.f:3.5f)*float(speed>0)-14*crouch,1,0,0);
+    if(!carrying&&!tool)rlRotatef(-5*walk,0,1,0);
+    rlTranslatef(0,-.87f,0);
+    form({coat.r,coat.g,coat.b,242},{{.785f,.12f,.1f},{.8f,.237f,.166f},{.828f,.247f,.175f,0,.012f},
         {.89f,.227f,.154f,0,.015f},{.955f,.193f,.14f},{1.012f,.225f,.168f,0,.013f},
         {1.051f,.208f,.156f,0,.015f},{1.19f,.235f,.175f,-.015f,.012f},
         {1.29f,.25f,.172f,-.009f,.008f},{1.37f,.271f,.148f},{1.414f,.222f,.122f},
@@ -160,6 +199,9 @@ void worker(Vector3 p,float yaw,float walk,int seat,bool carrying,int gesture,fl
         } else if(driving) {
             b={s*.317f,1.18f,-.18f};
             c={s*.19f,1.01f,-.435f};
+        } else if(running&&motion==0) {
+            b={s*.313f,1.127f+.07f*walk*s,.22f*walk*s+.033f};
+            c={s*.284f,1.14f-.19f*walk*s,.256f*walk*s-.224f};
         } else if(s>0 && motion>0) {
             b.y+=motion*.24f;b.z-=motion*.24f;
             c.y+=motion*(tool?.42f:.58f)+.11f*sinf(phase*PI*4);
@@ -180,11 +222,8 @@ void worker(Vector3 p,float yaw,float walk,int seat,bool carrying,int gesture,fl
                 pipe({c.x-.09f,top.y,top.z},{c.x+.08f,top.y,top.z},.053f,paint);
             }
         }
-        DrawSphereEx(a,.102f,7,10,coat);
-        limb(a,b,.105f,coat);
-        DrawSphereEx(b,.084f,6,9,coat);
-        limb(b,c,.092f,coat,true);
-        DrawSphereEx(c,.075f,6,9,leather);
+        garment(a,b,c,coat,true);
+        DrawSphereEx(c,.073f,7,10,{71,53,38,250});
         for(int i=0;i<4;i++){
             auto v=Vector3Add(c,{.01f*s,-.026f,.025f*i-.04f});
             pipe(v,Vector3Add(v,{-.025f*s,-.068f,.005f}),.016f,leather);
@@ -209,7 +248,7 @@ void worker(Vector3 p,float yaw,float walk,int seat,bool carrying,int gesture,fl
         {1.71f,.211f,.228f},{1.802f,.192f,.215f},{1.846f,.147f,.19f},
         {1.88f,.102f,.142f},{1.892f,.002f,.002f}},18);
     box(0,1.617f,-.14f,.34f,.105f,.119f,blackiron);
-    box(0,1.615f,-.203f,.266f,.066f,.01f,{85,120,132,255});
+    box(0,1.615f,-.203f,.266f,.066f,.01f,{51,87,103,228});
     box(0,1.759f,-.2f,.135f,.09f,.065f,bulb);
     pipe({0,1.535f,-.12f},{0,1.535f,-.24f},.081f,blackiron);
     for(float s:{-1.f,1.f}){
@@ -230,7 +269,7 @@ void worker(Vector3 p,float yaw,float walk,int seat,bool carrying,int gesture,fl
     case 1:
         box(0,1.61f,-.216f,.37f,.33f,.1f,blue);
         box(0,1.63f,-.276f,.31f,.155f,.045f,blackiron);
-        box(0,1.631f,-.305f,.245f,.087f,.018f,{87,154,159,255});
+        box(0,1.631f,-.305f,.245f,.087f,.018f,{38,91,95,228});
         for(int i=0;i<3;i++) pipe({-.146f,1.39f+i*.066f,.373f},{.146f,1.39f+i*.066f,.373f},.03f,i%2?paint:zinc);
         pipe({.225f,.812f,.16f},{.27f,1.216f,.201f},.029f,zinc);
         break;
@@ -239,7 +278,8 @@ void worker(Vector3 p,float yaw,float walk,int seat,bool carrying,int gesture,fl
             pipe({s*.112f,.868f,.42f},{s*.112f,1.46f,.42f},.101f,blue);
             pipe({s*.112f,1.17f,.42f},{s*.112f,1.234f,.42f},.107f,paint);
             pipe({s*.112f,1.46f,.42f},{s*.112f,1.535f,.42f},.044f,zinc);
-            pipe({s*.093f,1.621f,-.187f},{s*.093f,1.621f,-.258f},.078f,{61,139,151,255});
+            pipe({s*.093f,1.621f,-.187f},{s*.093f,1.621f,-.258f},.078f,blackiron);
+            pipe({s*.093f,1.621f,-.258f},{s*.093f,1.621f,-.266f},.064f,{53,120,128,228});
         }
         pipe({.11f,1.5f,.44f},{.262f,1.59f,.12f},.024f,blackiron);
         pipe({.262f,1.59f,.12f},{.052f,1.53f,-.236f},.024f,blackiron);

@@ -5,16 +5,19 @@ namespace ek {
 static const char *world_vs=R"glsl(#version 330
 in vec3 vertexPosition;
 in vec3 vertexNormal;
+in vec2 vertexTexCoord;
 in vec4 vertexColor;
 uniform mat4 mvp;
 out vec3 pos;
 out vec3 norm;
 out vec4 tint;
+out vec2 localUV;
 void main(){
     gl_Position=mvp*vec4(vertexPosition,1.);
     pos=vertexPosition;
     norm=vertexNormal;
     tint=vertexColor;
+    localUV=vertexTexCoord;
 }
 )glsl";
 
@@ -22,6 +25,7 @@ static const char *steel_fs=R"glsl(#version 330
 in vec3 pos;
 in vec3 norm;
 in vec4 tint;
+in vec2 localUV;
 uniform vec3 eye;
 uniform sampler2D depthField;
 uniform sampler2D coatMap;
@@ -62,6 +66,9 @@ void main(){
     vec3 v=normalize(eye-pos);
     vec3 s=normalize(vec3(-.57,.72,-.43));
     vec2 uv=abs(n.y)>.65?pos.xz:vec2(pos.x+pos.z,pos.y);
+    bool cloth=abs(tint.a*255.-242.)<.6;
+    bool glass=abs(tint.a*255.-228.)<.6;
+    if(cloth) uv=localUV;
     float fine=noise(uv*69.);
     float visible=lightVisibility(n);
     float patches=.48*noise(uv*2.)+.24*noise(uv*8.)+.15*noise(uv*24.)+.13*fine;
@@ -69,7 +76,16 @@ void main(){
     vec3 albedo=mix(tint.rgb,vec3(.43,.2,.09),rust*.48)*(.81+.104*fine+.17*patches);
     bool fabric=tint.a<.995;
     bool plate=!fabric&&max(abs(n.x),max(abs(n.y),abs(n.z)))>.998 && tint.r<.97 && tint.b<.83;
-    if(fabric) albedo=tint.rgb*(.8+.22*fine+.1*noise(uv*5.));
+    if(fabric) albedo=tint.rgb*(.91+.09*fine);
+    if(cloth){
+        float aa=max(fwidth(uv.x),fwidth(uv.y));
+        float stitch=1.-smoothstep(.002,.006+aa,abs(fract(uv.x*2.+.5)-.5)*.5);
+        float thread=sin(uv.x*758.)*cos(uv.y*863.)*(1.-smoothstep(.002,.009,aa));
+        float grime=smoothstep(.52,.76,patches+.07*fine);
+        albedo=tint.rgb*(.92+.12*fine+.06*thread-.12*stitch);
+        albedo=mix(albedo,vec3(.146,.119,.085),.41*grime);
+        albedo+=.068*stitch*step(.48,fract(uv.y*61.))*(1.-smoothstep(.006,.017,aa));
+    }
     float wet=0., roughness=.77;
     if(plate) {
         vec2 mapped=uv*.33;
@@ -127,7 +143,21 @@ void main(){
     vec3 shine=vec3(.93,.92,.8)*pow(max(dot(normalize(s+v),n),0.),
         mix(89.,24.,roughness))*outdoor*(1.-rust)*(.19+.67*(1.-roughness)+wet*.22);
     shine+=vec3(.24,.38,.43)*pow(1.-abs(dot(v,n)),4.)*metal;
+    if(cloth){
+        shine*=.09;
+        shine+=vec3(.056,.063,.071)*pow(1.-clamp(dot(v,n),0.,1.),3.);
+        albedo*=1.-.12*rain*outdoor;
+    }
     vec3 color=albedo*diffuse+shine*(.27+.73*visible)*(1.-.53*dusk);
+    if(glass){
+        vec3 refl=reflect(-v,n);
+        float skyGlow=smoothstep(-.15,.12,refl.y);
+        float strip=exp(-abs(refl.y-.23*refl.x-.12)*31.);
+        float fresnel=pow(1.-clamp(dot(v,n),0.,1.),3.);
+        vec3 skyColor=mix(vec3(.065,.11,.14),vec3(.39,.6,.67),skyGlow);
+        color=tint.rgb*.24+skyColor*(.54+.44*fresnel)*(1.-.61*dusk)
+              +vec3(.8,.86,.87)*strip*.42+shine*.42;
+    }
     color+=wet*vec3(.17,.27,.31)*(.16+.75*pow(1.-max(0.,dot(n,v)),1.8));
     if(n.y>.95 && abs(pos.y-1.2)<.048){
         float contact=exp(-abs(3.-abs(pos.x))*6.)*smoothstep(1.1,2.5,pos.z)*smoothstep(-5.8,-4.9,-pos.z);
@@ -241,6 +271,8 @@ void Painter::init(int quality){
     surfaces=LoadShaderFromMemory(world_vs,steel_fs);
     sky=LoadShaderFromMemory(world_vs,cloud_fs);
     sea=LoadShaderFromMemory(wave_vs,water_fs);
+    if(surfaces.id==rlGetShaderIdDefault()||surfaces.locs[SHADER_LOC_VERTEX_TEXCOORD01]<0)
+        throw std::runtime_error("Clothing shader or garment UVs unavailable");
     detail(quality);
 }
 void Painter::detail(int quality) {

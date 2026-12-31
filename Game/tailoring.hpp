@@ -5,6 +5,7 @@
 #include <cmath>
 #include <initializer_list>
 #include <algorithm>
+#include <array>
 
 namespace ek::tailor {
 struct Ring {
@@ -14,8 +15,9 @@ struct Ring {
 inline void form(Color cloth,std::initializer_list<Ring> shape,int sides=14) {
     struct Point {Vector3 pos,n;unsigned char shade;};
     Point prev[24],curr[24];
-    auto emit=[&](Point v){
-        rlColor4ub(cloth.r*v.shade/255,cloth.g*v.shade/255,cloth.b*v.shade/255,250);
+    auto emit=[&](Point v,int i){
+        rlColor4ub(cloth.r*v.shade/255,cloth.g*v.shade/255,cloth.b*v.shade/255,cloth.a==255?250:cloth.a);
+        rlTexCoord2f(float(i)/sides,v.pos.y);
         rlNormal3f(v.n.x,v.n.y,v.n.z);
         rlVertex3f(v.pos.x,v.pos.y,v.pos.z);
     };
@@ -35,28 +37,69 @@ inline void form(Color cloth,std::initializer_list<Ring> shape,int sides=14) {
         }
         if(r!=first) for(int i=0;i<sides;i++){
             int j=(i+1)%sides;
-            emit(prev[i]);emit(curr[i]);emit(curr[j]);
-            emit(prev[i]);emit(curr[j]);emit(prev[j]);
+            emit(prev[i],i);emit(curr[i],i);emit(curr[j],i+1);
+            emit(prev[i],i);emit(curr[j],i+1);emit(prev[j],i+1);
         }
         std::copy_n(curr,sides,prev);
     }
     rlEnd();
+    rlTexCoord2f(0,0);
 }
-inline void limb(Vector3 a,Vector3 b,float w,Color color,bool cuff=false){
-    auto axis=Vector3Subtract(b,a);
-    float len=Vector3Length(axis);
-    if(len<.001f) return;
-    axis=Vector3Scale(axis,1/len);
-    rlPushMatrix();
-    rlTranslatef(a.x,a.y,a.z);
-    if(fabsf(axis.y)>.99999f) {
-        if(axis.y<0)rlRotatef(180,1,0,0);
-    } else rlRotatef(acosf(axis.y)*RAD2DEG,axis.z,0,-axis.x);
-    form(color,{{-.05f,.01f,.01f},{-.012f,w*.91f,w*.88f},{.23f*len,w,w*.93f,0,.006f},
-        {.38f*len,w*.98f,w,0,.009f},{.49f*len,w*.875f,w*.93f,0,.011f},
-        {.68f*len,w*.94f,w*.91f,0,.009f},{.86f*len,w*.79f,w*.79f,0,.005f},
-        {len,w*.71f,w*.72f},{len+.028f,.008f,.008f}},10);
-    if(cuff)form({164,150,109,255},{{len*.71f,.94f*w,.94f*w},{len*.82f,.87f*w,.87f*w}},10);
-    rlPopMatrix();
+// One continuous sweep through both bones. The central arc spreads the bend
+// over the elbow/knee instead of intersecting two rigid, capped cylinders.
+inline void garment(Vector3 root,Vector3 joint,Vector3 end,Color color,bool sleeve) {
+    struct Cut { float t,radius,fold; };
+    static constexpr Cut profile[]={
+        {-.27f,.06f,0},{-.19f,.77f,0},{-.05f,1.f,.01f},{.13f,1.04f,.035f},
+        {.34f,.95f,.026f},{.52f,.92f,.055f},{.61f,.84f,.068f},{.67f,.92f,.05f},
+        {.78f,.84f,.054f},{.91f,.87f,.035f},{1.f,.86f,.023f},{1.13f,.82f,.037f},
+        {1.26f,.88f,.053f},{1.37f,.86f,.041f},{1.52f,.79f,.072f},
+        {1.61f,.835f,.048f},{1.71f,.75f,.052f},{1.77f,.78f,.013f},
+        {1.87f,.74f,.013f},{1.89f,.67f,.01f},{1.99f,.63f,.01f},{2.04f,.25f,0}
+    };
+    constexpr int rows=std::size(profile),sides=14;
+    struct Vertex {Vector3 p,n;};
+    Vertex v[rows][sides];
+    const Vector3 upper=Vector3Subtract(joint,root),lower=Vector3Subtract(end,joint);
+    Vector3 right{1,0,0};
+    for(int j=0;j<rows;++j){
+        auto [t,radius,fold]=profile[j];
+        const float w=std::clamp((t-.6f)/.8f,0.f,1.f);
+        // Integral of a linear tangent blend, exact on either straight part.
+        float u=t>1.4f?t-1.f:.4f*w*w;
+        auto center=Vector3Add(root,Vector3Add(Vector3Scale(upper,t-u),Vector3Scale(lower,u)));
+        auto axis=Vector3Normalize(Vector3Lerp(upper,lower,w));
+        auto front=Vector3Normalize(Vector3CrossProduct(right,axis));
+        right=Vector3CrossProduct(axis,front);
+        for(int i=0;i<sides;i++){
+            float angle=i*2.f*PI/sides;
+            float crease=fold*(sinf(3*angle+12*t)+.65f*cosf(5*angle-7*t));
+            float r=(sleeve?.109f:.126f)*(radius+crease);
+            auto round=Vector3Add(Vector3Scale(right,cosf(angle)*r),Vector3Scale(front,sinf(angle)*r*.96f));
+            v[j][i].p=Vector3Add(center,Vector3Add(round,Vector3Scale(axis,crease*.066f)));
+        }
+    }
+    for(int j=0;j<rows;++j)for(int i=0;i<sides;++i){
+        auto along=Vector3Subtract(v[std::min(j+1,rows-1)][i].p,v[std::max(j-1,0)][i].p);
+        auto around=Vector3Subtract(v[j][(i+1)%sides].p,v[j][(i+sides-1)%sides].p);
+        v[j][i].n=Vector3Normalize(Vector3CrossProduct(along,around));
+    }
+    rlBegin(RL_TRIANGLES);
+    for(int j=1;j<rows;j++){
+        Color panel=sleeve&&j==18?Color{184,171,129,255}:sleeve&&j>=20?Color{49,52,46,255}:color;
+        rlColor4ub(panel.r,panel.g,panel.b,242);
+        auto emit=[&](int row,int i){
+            const auto& a=v[row][i%sides];
+            rlTexCoord2f(float(i)/sides,profile[row].t*.5f);
+            rlNormal3f(a.n.x,a.n.y,a.n.z);
+            rlVertex3f(a.p.x,a.p.y,a.p.z);
+        };
+        for(int i=0;i<sides;i++){
+            emit(j-1,i);emit(j,i);emit(j,i+1);
+            emit(j-1,i);emit(j,i+1);emit(j-1,i+1);
+        }
+    }
+    rlEnd();
+    rlTexCoord2f(0,0);
 }
 }
