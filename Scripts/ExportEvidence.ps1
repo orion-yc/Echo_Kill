@@ -1,5 +1,7 @@
 param([Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9_-]+$')][string]$Version,
     [Parameter(Mandatory)][ValidatePattern('^[0-9]{8}-[0-9]{6}$')][string]$Run,
+    [ValidatePattern('^[0-9]{8}-[0-9]{6}$')][string]$PerformanceRun,
+    [ValidatePattern('^SourceCheck-[a-f0-9]{8}$')][string]$SourceCheck,
     [Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9_-]+$')][string]$Extracted)
 . "$PSScriptRoot/Environment.ps1"
 $stage=Join-Path $buildRoot $Version
@@ -15,7 +17,7 @@ function Evidence([string]$name,[string]$path){
 }
 $exe=(Get-FileHash -LiteralPath "$stage/Echo_Kill.exe").Hash
 $log=[IO.File]::ReadAllText($reg)
-if(!$log.StartsWith("SHA256 $exe") -or !$log.Contains('PASS TestPerformance') -or
+if(!$log.StartsWith("SHA256 $exe") -or (!$PerformanceRun -and !$log.Contains('PASS TestPerformance')) -or
     !$log.Contains('PASS 210 daily records across 10 participants')){throw 'Incomplete candidate regression'}
 $appZip=Join-Path $buildRoot "Echo_Kill-$Version-win64.zip"
 $appHash=(Get-FileHash -LiteralPath $appZip).Hash
@@ -38,6 +40,17 @@ try {
 } finally { $app.Dispose() }
 Evidence 'regression.txt' $reg
 Evidence 'game-SHA256.txt' "$stage/SHA256.txt"
+if($SourceCheck){
+    $proof=Join-Path $buildRoot $SourceCheck
+    $verified=Get-Content -LiteralPath "$proof/verify.log"
+    if($verified -cnotcontains "rebuild=$exe" -or $verified -cnotcontains "original=$exe" -or
+       (Get-FileHash -LiteralPath "$proof/Source/Builds/Verify/Echo_Kill.exe").Hash -cne $exe){
+        throw 'Independent build does not match this release'
+    }
+    foreach($entry in 'verify.log','setup.log','build.log','test.log'){
+        Evidence "Rebuild/$entry" "$proof/$entry"
+    }
+}
 $test="$stage/UserData/Test"
 foreach($file in 'boot.log','resume.log','recovery.log','audio.log','harbor.wav','invite.log',
         'host.log','peer.log','relay.log','relay-host.log','relay-peer.log','Preferences/check.log',
@@ -55,6 +68,18 @@ foreach($n in 2,3,4){
         Evidence "Test/$name" "$test/$name"
     }
 }
+foreach($origin in 0..2) {
+    $parent="Branches/source-$origin"
+    Evidence "Test/$parent/campaign.ek" "$test/$parent/campaign.ek"
+    foreach($choice in 0..2){
+        Evidence "Test/$parent/choice-$choice/campaign.ek" "$test/$parent/choice-$choice/campaign.ek"
+    }
+}
+foreach($sample in 'Inquiries/1','Inquiries/2','Inquiries/3','Inquiries/4','Inquiries/Reopened',
+        'Votes/0','Votes/1','Votes/2','Votes/ending-1','Votes/ending-2','Votes/ending-3','Votes/ending-4','Incident'){
+    Evidence "Test/$sample/campaign.ek" "$test/$sample/campaign.ek"
+}
+Evidence 'Test/Votes/0/week-3/campaign.ek' "$test/Votes/0/week-3/campaign.ek"
 foreach($n in 1..4) {
     $id=[regex]::Match($log,"Passage-$n-[0-9]+").Value
     if(!$id){throw "Missing $n player record"}
@@ -70,12 +95,24 @@ foreach($n in 1..4) {
     }
 }
 $summary=[regex]::Match($log,'report-[0-9]{8}-[0-9]{6}\.txt').Value
+if($PerformanceRun){
+    if($summary -and $summary -ne "report-$PerformanceRun.txt"){
+        Evidence "Original/$summary" "$test/Performance/$summary"
+    }
+    $summary="report-$PerformanceRun.txt"
+}
 if(!$summary){throw 'Missing performance report'}
 $report="$test/Performance/$summary"
 Evidence "Performance/$summary" $report
 $performance=[IO.File]::ReadAllText($report)
-if(!$performance.StartsWith("SHA256 $exe") -or [regex]::Matches($performance,'budget=PASS').Count -ne 4){
+if(!$performance.StartsWith("SHA256 $exe") -or [regex]::Matches($performance,'budget=PASS').Count -ne 4 -or
+   [regex]::Matches($performance,'port=([0-9]+)').Count -ne 4){
     throw 'Unverified measurements'
+}
+foreach($scene in 0..3){
+    if([regex]::Matches($performance,"scene=$scene 1920x1080 medium 100% vsync=0 cap=0 warmup=15s measure=60s").Count -ne 1){
+        throw "Unexpected performance settings or missing scene $scene"
+    }
 }
 foreach($match in [regex]::Matches($performance,'port=([0-9]+)')){
     $id=$match.Groups[1].Value
@@ -99,6 +136,7 @@ try {
     try {
         $index.WriteLine("Game ZIP: $appHash")
         $index.WriteLine("EXE: $exe")
+        $index.WriteLine("Performance: $summary")
         foreach($name in $files.Keys) {
             $index.WriteLine("$((Get-FileHash -LiteralPath $files[$name]).Hash)  $name")
         }
