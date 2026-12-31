@@ -14,6 +14,7 @@
 #include <cstring>
 #include <stdexcept>
 #include <random>
+#include <thread>
 
 namespace ek {
 namespace {
@@ -279,6 +280,26 @@ bool restore_book(const std::filesystem::path& root, Ledger& b,bool* recovered) 
     return false;
 }
 
+// Windows readers that do not share DELETE can briefly prevent an atomic rename.
+// Keep the verified temporary payload intact and never unlink the last good save.
+static bool publish_save(const std::filesystem::path& from,const std::filesystem::path& to) {
+    DWORD error=0;
+    for(int attempt=0;attempt<=6;++attempt) {
+        if(MoveFileExW(from.c_str(),to.c_str(),MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH)) {
+            if(attempt) std::ofstream(to.parent_path()/"storage.log",std::ios::app)
+                <<"replace recovered after "<<attempt<<" retries; previous Win32="<<error<<'\n';
+            return true;
+        }
+        error=GetLastError();
+        if(attempt==6 || (error!=ERROR_SHARING_VIOLATION&&error!=ERROR_LOCK_VIOLATION&&
+           error!=ERROR_ACCESS_DENIED)) break;
+        std::this_thread::sleep_for(std::chrono::milliseconds(10<<attempt));
+    }
+    std::ofstream(to.parent_path()/"storage.log",std::ios::app)
+        <<"replace failed Win32="<<error<<"; retained "<<from.filename().string()<<'\n';
+    return false;
+}
+
 bool store_book(const std::filesystem::path& root,const Ledger& b) {
     try {
         if(!b.settled) return false;
@@ -286,17 +307,21 @@ bool store_book(const std::filesystem::path& root,const Ledger& b) {
         Ledger copy=b;
         packet.ledger(copy);
         const unsigned header[]={0x4b424b45u,saveVersion,checksum(packet.bytes)};
-        auto tmp=root/"campaign.tmp", target=root/"campaign.ek";
+        auto stamp=std::to_string(std::chrono::system_clock::now().time_since_epoch().count())+
+            "-"+std::to_string(GetCurrentProcessId());
+        auto tmp=root/("campaign-"+stamp+".tmp"), target=root/"campaign.ek";
         std::ofstream out(tmp,std::ios::binary|std::ios::trunc);
         out.write(reinterpret_cast<const char*>(header),sizeof header);
         out.write(reinterpret_cast<const char*>(packet.bytes.data()),packet.bytes.size());
         out.close();
         Ledger check;
-        if(!out || !parse_book(tmp,check)) return false;
+        if(!out || !parse_book(tmp,check)) {
+            std::ofstream(root/"storage.log",std::ios::app)<<"temporary payload verification failed "<<stamp<<'\n';
+            return false;
+        }
         namespace fs=std::filesystem;
         auto folder=root/"Backups";
         fs::create_directories(folder);
-        auto stamp=std::to_string(std::chrono::system_clock::now().time_since_epoch().count());
         if(fs::is_regular_file(target)) {
             unsigned prior[2]{};
             std::ifstream previous(target,std::ios::binary);
@@ -306,18 +331,50 @@ bool store_book(const std::filesystem::path& root,const Ledger& b) {
             else if(prior[1]<header[1]) fs::copy_file(target,folder/("legacy-"+stamp+".ek"));
         }
         auto backup=folder/("save-"+stamp+"-day-"+std::to_string(b.day)+".ek");
-        if(!fs::copy_file(tmp,backup)||!parse_book(backup,check)) return false;
+        if(!fs::copy_file(tmp,backup)||!parse_book(backup,check)) {
+            std::ofstream(root/"storage.log",std::ios::app)<<"backup verification failed "<<stamp<<'\n';
+            return false;
+        }
         if((b.day==7||b.day==14)&&!b.failure) {
             auto slot=root/("week-"+std::to_string(1+b.day/7));
             fs::create_directories(slot);
-            auto next=slot/"checkpoint.tmp";
-            fs::copy_file(tmp,next,fs::copy_options::overwrite_existing);
-            if(!MoveFileExW(next.c_str(),(slot/"campaign.ek").c_str(),
-                MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH)) return false;
+            auto next=slot/("checkpoint-"+stamp+".tmp");
+            fs::copy_file(tmp,next);
+            if(!publish_save(next,slot/"campaign.ek")) return false;
         }
-        return MoveFileExW(tmp.c_str(),target.c_str(),
-            MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH)!=0;
-    } catch(const std::exception&) { return false; }
+        return publish_save(tmp,target);
+    } catch(const std::exception& ex) {
+        std::ofstream(root/"storage.log",std::ios::app)<<"save failed: "<<ex.what()<<'\n';
+        return false;
+    }
+}
+
+bool verify_locked_save(const std::filesystem::path& dir) {
+    namespace fs=std::filesystem;
+    fs::create_directories(dir);
+    auto file=dir/"campaign.ek";
+    Ledger b;
+    if(!b.work()||!b.ship(2)||!b.settle()||!store_book(dir,b)) return false;
+    if(!b.dawn()||!b.work()||!b.ship(0)||!b.settle())return false;
+    auto reader=[&](){
+        return CreateFileW(file.c_str(),GENERIC_READ,FILE_SHARE_READ|FILE_SHARE_WRITE,
+                           nullptr,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,nullptr);
+    };
+    HANDLE lock=reader();
+    if(lock==INVALID_HANDLE_VALUE)return false;
+    bool blocked=!store_book(dir,b);
+    CloseHandle(lock);
+    Ledger read;
+    if(!blocked||!restore_book(dir,read)||read.day!=1)return false;
+    lock=reader();
+    if(lock==INVALID_HANDLE_VALUE)return false;
+    std::thread release([lock]{
+        std::this_thread::sleep_for(std::chrono::milliseconds(95));
+        CloseHandle(lock);
+    });
+    bool published=store_book(dir,b);
+    release.join();
+    return published&&restore_book(dir,read)&&read.day==2&&read.cash==b.cash&&read.parts==b.parts;
 }
 
 struct Session::Transport {

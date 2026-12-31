@@ -102,6 +102,8 @@ int recovery_test() {
     auto file=dir/"campaign.ek";
     fs::copy_file(base/"legacy.ek",file);
     std::ofstream report(base/"recovery.log");
+    if(!verify_locked_save(dir/"Lock")) return 98;
+    report<<"locked target preserved D1, transient lock recovered D2"<<std::endl;
     Ledger b;
     bool fallback=false;
     if(!restore_book(dir,b,&fallback)||fallback||b.day!=2||b.cash!=14||!b.pendingUpgrade||
