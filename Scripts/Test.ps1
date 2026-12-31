@@ -19,10 +19,16 @@ foreach($day in 14,21){
     $bytes=[Convert]::FromBase64String([IO.File]::ReadAllText("$root/Tests/fixtures/rc4-day$day.b64"))
     [IO.File]::WriteAllBytes("$base/UserData/Test/rc4-day$day.ek",$bytes)
 }
-foreach($mode in '--save-test','--restore-test','--recovery-test','--settings-write','--settings-read') {
+foreach($mode in '--save-test','--restore-test','--recovery-test','--save-ui-test','--settings-write','--settings-read') {
     $worker=Start-Process -FilePath $exe -ArgumentList $mode -WorkingDirectory $localTemp -WindowStyle Hidden -PassThru
     if(!$worker.WaitForExit(12000)) { throw "Save check still running: $($worker.Id)" }
     Write-Host "$mode PID $($worker.Id) exit $($worker.ExitCode)"
+    if($mode -eq '--save-ui-test'){
+        $probe=Get-ChildItem -Path "$base/UserData/Test/SaveUI-*/boot.log" | Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1
+        if(!$probe -or $probe.LastWriteTimeUtc -lt $when){throw 'Missing save failure UI report'}
+        Write-Host $probe.Directory.Name
+        Get-Content -LiteralPath $probe.FullName -Tail 7
+    }
     if ($worker.ExitCode) { throw "Save check failed: $mode" }
 }
 Get-Content -LiteralPath "$base/UserData/Test/resume.log"

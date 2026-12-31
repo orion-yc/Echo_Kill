@@ -14,6 +14,7 @@
 #include "rlgl.h"
 #include <algorithm>
 #include <bit>
+#include <chrono>
 #include <fstream>
 #include <set>
 #include <vector>
@@ -167,12 +168,19 @@ bool capture(const fs::path& dir,const char* name="view.png") {
     return varied > 200 && bytes > 0 && file.good();
 }
 
-int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance* perf=nullptr) {
-    bool testing=smoke||interfaceTest||passage||perf;
+int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance* perf=nullptr,bool retryTest=false) {
+    bool testing=smoke||interfaceTest||passage||perf||retryTest;
     auto data = perf?perf->dir:passage?passage->data:init_storage(testing);
     if(interfaceTest) {
         data/="Interface";
         fs::create_directories(data);
+    }
+    if(retryTest){
+        auto vote=data/"Votes"/"2"/"campaign.ek";
+        data/="SaveUI-"+std::to_string(std::chrono::system_clock::now().time_since_epoch().count());
+        fs::create_directories(data);
+        fs::copy_file(vote,data/"campaign.ek");
+        std::ofstream(data/"Backups")<<"test obstruction";
     }
     std::ofstream log(data/"boot.log",std::ios::app);
     log << "Echo_Kill | offline | " << data << std::endl;
@@ -208,6 +216,18 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
     Profile profile;
     if(!smoke) profile.load(data);
     bool writeError=false;
+    double savedUntil=0;
+    auto saveWorld=[&](){
+        const bool retry=writeError;
+        writeError=!store_book(data,world.book);
+        if(!writeError){
+            resumed=world.book;
+            available=true;
+            if(retry) savedUntil=GetTime()+3.;
+        }
+        if(retry)log<<"save retry day="<<world.book.day<<" route="<<world.book.route
+                    <<" stage="<<world.book.stage<<" saved="<<!writeError<<std::endl;
+    };
     bool history=false;
     bool chart=false;
     bool market=false;
@@ -333,15 +353,16 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
         KEY_DOWN,KEY_DOWN,KEY_DOWN,KEY_DOWN,KEY_DOWN,KEY_ENTER,KEY_H,KEY_F10,0,
         KEY_ENTER,KEY_B,KEY_THREE,KEY_B,KEY_R,KEY_F,KEY_B,KEY_B,KEY_ENTER,KEY_M,KEY_ESCAPE,KEY_N,KEY_TAB,KEY_ENTER,KEY_ESCAPE,
         KEY_TAB,KEY_B,KEY_ESCAPE,KEY_F9,KEY_TAB,0};
+    const int saveSequence[]={0,KEY_C,KEY_THREE,KEY_ENTER,0,KEY_E,KEY_ESCAPE,KEY_F8,KEY_C,0};
     int step=0,prior=0;
     while (!WindowShouldClose()) {
         // Transitions which skip EndDrawing must still consume the last key edge.
         if(poll) PollInputEvents();
         poll=true;
-        if(interfaceTest){
+        if(interfaceTest||retryTest){
             if(prior) PlayAutomationEvent({0,1,{prior}});
-            if(step>=int(std::size(sequence)*2)) break;
-            prior=step%2?0:sequence[step/2];
+            if(step>=int((retryTest?std::size(saveSequence):std::size(sequence))*2)) break;
+            prior=step%2?0:(retryTest?saveSequence:sequence)[step/2];
             if(prior) PlayAutomationEvent({0,2,{prior}});
             if(prior==KEY_B) PlayAutomationEvent({0,1,{prior}});
             if(prior) log<<step/2<<" key="<<prior<<" menu="<<menu<<" book="<<ledger<<" D="<<world.book.day<<std::endl;
@@ -360,6 +381,7 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
         }
         sample_keys();
         if(online && net.mode==Session::Offline) {
+            writeError=false;
             world={}; menu=true; playing=ledger=history=chart=market=routes=false;if(!testing) EnableCursor();
         }
         if(net.mode==Session::Client && net.seat>=0 && viewed==0) {
@@ -386,6 +408,7 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
             poll=false;
             continue;
         }
+        if(writeError&&net.mode!=Session::Client&&!entering&&tapped(KEY_F8))saveWorld();
         bool previouslyEntering=entering;
         if (menu && !pending && !entering && !smoke && !online) {
             for(int k=0;k<3;k++) if(tapped(KEY_ONE+k)&&profile.start(world,k)) {
@@ -396,6 +419,7 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
             }
             if(available && tapped(KEY_C)) {
                 journal.reset();
+                writeError=false;
                 world={}; world.book=resumed;
                 log<<"continue day="<<resumed.day<<" cash="<<resumed.cash<<" wall="<<resumed.wall<<std::endl;
                 world.grid.scrap=resumed.parts; world.grid.goods=resumed.common;
@@ -436,7 +460,7 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
         }
         if (menu && online && tapped(KEY_L)) {
             journal.leave(GetTime(),world,false);
-            net.leave(); world={}; viewed=0; yaw=0; playing=pending=false;
+            net.leave(); world={}; viewed=0; yaw=0; playing=pending=writeError=false;
         }
         if (entering) {
             if(previouslyEntering)type_room(ip);
@@ -447,7 +471,7 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
                     if(broker.empty()) net.notice="未设置中继地址";
                     else net.relay(broker,relayPort,ip);
                 } else net.join(ip.empty()?"127.0.0.1":ip,passage?passage->port:27077);
-                if(net.mode==Session::Client) {journal.reset();lastRoom=ip.empty()?"127.0.0.1":ip;}
+                if(net.mode==Session::Client) {writeError=false;journal.reset();lastRoom=ip.empty()?"127.0.0.1":ip;}
                 continue;
             }
         } else if(menu && !pending && (tapped(KEY_ENTER)||(smoke && frame==4))) {
@@ -483,8 +507,7 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
             if(!viewed&&world.book.settled&&available&&
                (world.book.bench.mounts!=resumed.bench.mounts||world.book.route!=resumed.route||
                 world.book.stage!=resumed.stage)&&!writeError){
-                writeError=!store_book(data,world.book);
-                if(!writeError) resumed=world.book;
+                saveWorld();
             }
         };
         if(!menu && !smoke && !market&&!routes&&!world.job.live && tapped(prefs.keys[Chart])) {
@@ -549,7 +572,8 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
                         net.notice="找不到匹配的周起点，请检查备份";
                         menu=true;ledger=false;EnableCursor();continue;
                     }
-                    yaw=0; pitch=.39f; buyer=0;
+                    writeError=false;
+                    yaw=0; pitch=.39f; buyer=world.book.assignedBuyer;
                     continue;
                 }
                 if(book.final_vote()&&tapped(KEY_ENTER)&&world.council.approved(net.present)&&
@@ -560,15 +584,11 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
                     book.ship(book.assignedBuyer);
                     book.settle();
                     if(book.final_vote()) world.council={};
-                    writeError=!store_book(data,book);
-                    if(!writeError) { resumed=book; available=true; }
+                    saveWorld();
                     log<<"settled day="<<book.day<<" cash="<<book.cash<<" wall="<<book.wall
                        <<" saved="<<!writeError<<std::endl;
                 }
-                if(writeError && tapped(KEY_S)) {
-                    writeError=!store_book(data,book);
-                    if(!writeError) { resumed=book; available=true; }
-                }
+                if(writeError&&tapped(KEY_S)&&!tapped(KEY_F8))saveWorld();
                 if(!writeError && tapped(KEY_N)) world.tomorrow();
             }
             buyer=book.assignedBuyer;
@@ -769,7 +789,25 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
                 captured=capture(data,"chart.png");
             }
         }
+        if(writeError||GetTime()<savedUntil){
+            DrawRectangle(604,13,646,43,writeError?Color{111,35,22,250}:Color{16,65,59,245});
+            label(writeError?"存档失败   检查写入权限或文件占用，按 F8 重试":
+                "已重新保存   可以安全退出",625,24,18,RAYWHITE);
+        }
         if (smoke && frame==6) captured=capture(data);
+        if(retryTest&&step==11){
+            Ledger disk;
+            if(!writeError||world.book.route!=3||world.book.stage!=1||
+               !restore_book(data,disk)||!disk.final_vote()||!capture(data,"blocked.png"))return 121;
+            fs::rename(data/"Backups",data/"obstruction.txt");
+            log<<"vote retained on disk while route=3 stage=1 pending"<<std::endl;
+        }
+        if(retryTest&&step==15){
+            Ledger disk;
+            log<<"F8 pending="<<writeError<<" paused="<<menu<<std::endl;
+            if(writeError||!menu||!restore_book(data,disk)||disk.route!=3||disk.stage!=1||
+               !capture(data,"saved.png"))return 122;
+        }
         if(passage&&passage->doneAt>0&&frame!=world.book.day) {
             if(!capture(data,TextFormat("day-%d.png",world.book.day))) return 107;
             frame=world.book.day;
@@ -796,6 +834,10 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
             break;
         }
         if (smoke && ++frame>=8+int(shots.size())) break;
+    }
+    if(retryTest){
+        if(menu||ledger||world.book.route!=3||world.book.stage!=1||world.book.cash!=resumed.cash)return 123;
+        log<<"continued route=3 stage=1 cash="<<world.book.cash<<" PASS"<<std::endl;
     }
     if(interfaceTest) {
         Preferences stored;
@@ -974,6 +1016,7 @@ int main(int argc,char** argv) {
             return ek::run(false,false,&run);
         }
         if(argc==2&&std::string(argv[1])=="--interface-test") return ek::run(false,true);
+        if(argc==2&&std::string(argv[1])=="--save-ui-test") return ek::run(false,false,nullptr,nullptr,true);
         if(argc==2&&std::string(argv[1])=="--settings-write") return ek::preferences_test(false);
         if(argc==2&&std::string(argv[1])=="--settings-read") return ek::preferences_test(true);
         if(argc==2&&std::string(argv[1])=="--audio-test") return ek::acoustics_test();

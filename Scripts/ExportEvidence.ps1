@@ -63,6 +63,15 @@ if($SourceCheck){
     }
 }
 $test="$stage/UserData/Test"
+$saveProbe=[regex]::Match($log,'(?m)^SaveUI-\d+(?=\r?$)').Value
+if($saveProbe){
+    if(!$log.Contains('continued route=3 stage=1 cash=') -or !$log.Contains('F8 pending=0 paused=1')){
+        throw 'Missing final mission save recovery proof'
+    }
+    foreach($name in 'boot.log','storage.log','blocked.png','saved.png','campaign.ek'){
+        Evidence "Test/$saveProbe/$name" "$test/$saveProbe/$name"
+    }
+}
 foreach($file in 'boot.log','resume.log','recovery.log','audio.log','harbor.wav','invite.log',
         'host.log','peer.log','relay.log','relay-host.log','relay-peer.log','Preferences/check.log',
         'Interface/boot.log','Interface/keys.png','Interface/ui-16.png','Interface/ui-21.png','Interface/ui-23.png',
