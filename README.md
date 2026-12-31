@@ -11,7 +11,7 @@
 
 [中文操作说明](Docs/中文操作说明.txt) · [资源与构建](Docs/资源与构建.md) · [已知问题与现场验收](Docs/已知问题.md)
 
-当前交付为 Windows 64 位 RC2 测试版：[验收报告](Docs/验收报告.md) · [证据索引](Docs/证据索引.md) · [现场记录表](Docs/现场记录表.md)。本机 `Builds/Echo_Kill-RC2-win64.zip` 整包解压后运行，源码仓库不上传二进制发行包。
+当前交付为 Windows 64 位 RC3 测试版：[验收报告](Docs/验收报告.md) · [证据索引](Docs/证据索引.md) · [现场记录表](Docs/现场记录表.md)。本机 `Builds/Echo_Kill-RC3-win64.zip` 整包解压后运行，源码仓库不上传二进制发行包。所有联机参与者和中继须使用同一版本。
 
 ## Windows 本地开发
 
