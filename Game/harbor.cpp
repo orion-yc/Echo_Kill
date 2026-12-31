@@ -87,6 +87,8 @@ void Painter::draw(const Voyage& g,Camera3D cam,float t,int mask) const {
     for(auto shader:{surfaces,sea})
         SetShaderValue(shader,GetShaderLocation(shader,"eye"),&cam.position,SHADER_UNIFORM_VEC3);
     SetShaderValue(sea,GetShaderLocation(sea,"t"),&t,SHADER_UNIFORM_FLOAT);
+    Vector4 wake{g.boat.x,g.boat.z,g.course,g.speed};
+    SetShaderValue(sea,GetShaderLocation(sea,"wake"),&wake,SHADER_UNIFORM_VEC4);
     SetShaderValueMatrix(surfaces,GetShaderLocation(surfaces,"sunSpace"),vp);
     const char* maps[]={"coatMap","normalMap","roughMap"};
     for(int i=0;i<3;i++){

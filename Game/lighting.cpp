@@ -192,6 +192,7 @@ void main(){
 static const char *water_fs=R"glsl(#version 330
 in vec3 pos;
 uniform vec4 weather;
+uniform vec4 wake;
 uniform float t;
 uniform vec3 eye;
 out vec4 frag;
@@ -213,6 +214,16 @@ void main(){
     color+=vec3(.49,.55,.56)*smoothstep(.24,.41,pos.y)*(.38+.62*f);
     float reflection=exp(-abs(pos.x+sin(5.*pos.z)*.26)*.93)*exp(-.115*abs(pos.z+4.5));
     color+=reflection*vec3(.92,.45,.13)*(.26+f);
+    vec2 local=pos.xz-wake.xy;
+    vec2 rear=vec2(-sin(wake.z),cos(wake.z))*sign(wake.w);
+    float back=dot(local,rear),across=abs(dot(local,vec2(rear.y,-rear.x)));
+    float strength=smoothstep(.04,7.5,abs(wake.w));
+    float spray=sin(14.*back-11.*t+4.*sin(9.*across+back))+sin(38.*across-15.*t+sin(9.*back));
+    float front=abs(across-.88-.32*back+.09*spray);
+    float bow=1.-smoothstep(.024,.25+.04*max(back,0.),front);
+    float churn=(1.-smoothstep(0.,.58+.15*max(0.,back),across))*smoothstep(1.65,2.2,back);
+    float foam=strength*(bow+churn)*smoothstep(-1.7,-.65,back)*(1.-smoothstep(1.9,10.,back));
+    color=mix(color,vec3(.65,.78,.79)*(1.-weather.x*.38),clamp(foam*(.62+.23*spray),0.,.95));
     frag=vec4(color,1.);
 }
 )glsl";
