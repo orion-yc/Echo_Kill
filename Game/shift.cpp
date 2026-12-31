@@ -80,6 +80,11 @@ bool Ledger::dawn() {
     if(!worked || day>=21) return false;
     if(!settled) settle();
     if(failure) return false;
+    if(day==7||day==14){
+        auto checkpoint=std::make_shared<Ledger>(*this);
+        checkpoint->weekStart.reset();
+        weekStart=std::move(checkpoint);
+    }
     ++day;
     cash-=bench.debt;
     bench.debt=0;

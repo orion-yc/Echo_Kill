@@ -38,6 +38,16 @@ bool Profile::start(Voyage& g,int port) const {
     if(port==1){b.assignedBuyer=1;g.council.votes.fill(1);}
     return true;
 }
+bool Ledger::matches_start(const Ledger& prior) const {
+    const int boundary=(day-1)/7*7;
+    if(!boundary||prior.day!=boundary||prior.port!=port||prior.sign!=sign||prior.codex!=codex||
+       !prior.settled||!prior.worked||prior.running||prior.failure)return false;
+    for(int i=0;i<boundary;++i)
+        if(prior.receipts[i].day!=i+1||prior.receipts[i]!=receipts[i])return false;
+    for(int i=0;4+3*i<=boundary;++i)
+        if(prior.inquiries[i]!=inquiries[i])return false;
+    return true;
+}
 bool retry_week(Voyage& g,const fs::path& dir){
     auto& b=g.book;
     if(!b.failure&&!(b.day==14&&!b.expanded()&&!b.worked)) return false;
@@ -47,12 +57,9 @@ bool retry_week(Voyage& g,const fs::path& dir){
         return start.start(g,b.port);
     }
     Voyage recovered;recovered.online=g.online;
-    if(!restore_book(dir/("week-"+std::to_string(week)),recovered.book) ||
-        recovered.book.day!=(week-1)*7 || recovered.book.port!=b.port) return false;
-    for(int i=0;i<recovered.book.day;i++) {
-        auto& old=recovered.book.receipts[i];
-        if(old.cash!=b.receipts[i].cash||old.buyer!=b.receipts[i].buyer)return false;
-    }
+    if(b.weekStart) recovered.book=*b.weekStart;
+    else if(!restore_book(dir/("week-"+std::to_string(week)),recovered.book))return false;
+    if(!b.matches_start(recovered.book))return false;
     if(!recovered.tomorrow()) return false;
     g=recovered;
     return true;
@@ -74,8 +81,14 @@ bool cycle_check(std::string& report) {
     report="week retry";
     reload.start(w,0);
     constexpr int bids[]={2,0,2,0,0,2,0};
+    Ledger alternate;
     for(int d=1;d<=7;d++) {
         report="week retry fixture, day "+std::to_string(d);
+        if(d==7){
+            alternate=w.book;
+            if(!alternate.assign(3,Work::Salvage)||!alternate.work()||!alternate.ship(bids[6])||
+               !alternate.settle()||alternate.failure)return false;
+        }
         if(!w.book.work()||!w.book.ship(bids[d-1])||!w.book.settle()||w.book.failure)return false;
         if(d<7&&!w.tomorrow())return false;
     }
@@ -85,7 +98,25 @@ bool cycle_check(std::string& report) {
     w.decision(1);w.decision(1);w.decision(1);w.file_result();
     w.book.wall=1;w.book.jobs.fill(Work::Shop);
     report="D8 retry after flood";
-    if(!w.book.work()||!w.book.settle()||!w.book.failure||!retry_week(w,dir))return false;
+    if(!w.book.work()||!w.book.settle()||!w.book.failure)return false;
+    auto fork=dir/"Alternate";
+    fs::create_directories(fork);
+    Voyage replay;
+    const auto& first=w.book.receipts[6];
+    if(alternate.cash!=first.cash||alternate.parts==first.parts||
+       !store_book(fork,alternate)||!store_book(fork,w.book)||!restore_book(fork,replay.book))return false;
+    report="D8 retry with another voyage's D7 in the same folder";
+    if(!retry_week(replay,fork))return false;
+    report+=": parts="+std::to_string(replay.book.parts)+" wall="+std::to_string(replay.book.wall)+
+        " expected="+std::to_string(first.parts)+"/"+std::to_string(first.wall);
+    if(replay.book.parts!=first.parts||replay.book.wall!=first.wall)return false;
+    // An old save may lack an embedded checkpoint. Refuse a mismatched slot
+    // without changing the failed world.
+    replay=w;
+    replay.book.weekStart.reset();
+    if(retry_week(replay,fork)||replay.book.day!=8||!replay.book.failure)return false;
+    if(!retry_week(replay,dir)||replay.book.parts!=first.parts)return false;
+    if(!retry_week(w,dir))return false;
     if(w.book.day!=8||w.book.cash!=funds||!w.job.live||w.book.receipts[7].day)return false;
     report="D14 retry without expansion";
     w.decision(1);w.decision(3);w.decision(1);w.file_result();
@@ -101,7 +132,7 @@ bool cycle_check(std::string& report) {
     if(!restore_book(failed,w.book)||w.book.failure!=4||!retry_week(w,failed))return false;
     if(w.book.day!=15||w.book.failure||!w.book.expanded()||w.book.receipts[14].day||
         w.book.receipts[13].day!=14||w.book.cash!=w.book.receipts[13].cash)return false;
-    report="D8/D14/D15 retry, collection retained, island and hospital ship reset inventory";
+    report="D8/D14/D15 retry, D7 other voyage rejected (4 vs 10 parts), collection retained, island and hospital ship reset inventory";
     return true;
 }
 int recovery_test() {
@@ -113,6 +144,21 @@ int recovery_test() {
     std::ofstream report(base/"recovery.log");
     if(!verify_locked_save(dir/"Lock")) return 98;
     report<<"locked target preserved D1, transient lock recovered D2"<<std::endl;
+    auto legacy=dir/"RC4",portable=dir/"Moved";
+    fs::create_directories(legacy/"week-3");
+    fs::create_directories(portable);
+    fs::copy_file(base/"rc4-day14.ek",legacy/"week-3"/"campaign.ek");
+    fs::copy_file(base/"rc4-day21.ek",legacy/"campaign.ek");
+    Voyage migrated;
+    if(!restore_book(legacy,migrated.book)||migrated.book.failure!=4||
+       !migrated.book.weekStart||!store_book(legacy,migrated.book))return 99;
+    fs::copy_file(legacy/"campaign.ek",portable/"campaign.ek");
+    Voyage moved;
+    if(!restore_book(portable,moved.book)||moved.book.day!=21||!retry_week(moved,portable)||
+       moved.book.day!=15||moved.book.failure||!moved.book.expanded()||
+       moved.book.cash!=migrated.book.receipts[13].cash||moved.book.receipts[14].day)return 100;
+    report<<"v11 D21 -> v12 moved without week-3 -> retry D15 cash="<<moved.book.cash
+          <<" parts="<<moved.book.parts<<" wall="<<moved.book.wall<<std::endl;
     Ledger b;
     bool fallback=false;
     if(!restore_book(dir,b,&fallback)||fallback||b.day!=2||b.cash!=14||!b.pendingUpgrade||

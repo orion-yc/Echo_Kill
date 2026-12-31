@@ -15,6 +15,10 @@ if ($shot.LastWriteTimeUtc -lt $when) { throw 'Screenshot missing or stale' }
 Get-Content -LiteralPath "$base/UserData/Test/boot.log" -Tail 2
 $v1 = [Convert]::FromBase64String([IO.File]::ReadAllText("$root/Tests/fixtures/m2-day2.b64"))
 [IO.File]::WriteAllBytes("$base/UserData/Test/legacy.ek",$v1)
+foreach($day in 14,21){
+    $bytes=[Convert]::FromBase64String([IO.File]::ReadAllText("$root/Tests/fixtures/rc4-day$day.b64"))
+    [IO.File]::WriteAllBytes("$base/UserData/Test/rc4-day$day.ek",$bytes)
+}
 foreach($mode in '--save-test','--restore-test','--recovery-test','--settings-write','--settings-read') {
     $worker=Start-Process -FilePath $exe -ArgumentList $mode -WorkingDirectory $localTemp -WindowStyle Hidden -PassThru
     if(!$worker.WaitForExit(12000)) { throw "Save check still running: $($worker.Id)" }

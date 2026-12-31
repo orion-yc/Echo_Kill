@@ -21,7 +21,7 @@ namespace {
 using Bytes=std::vector<unsigned char>;
 using Clock=std::chrono::steady_clock;
 constexpr unsigned signature=0x404b4545;
-constexpr unsigned saveVersion=11;
+constexpr unsigned saveVersion=12;
 constexpr unsigned limit=65536;
 
 // Only named fields cross the wire. No object layout, alignment or addresses.
@@ -71,6 +71,7 @@ struct Packet {
         fields(j.live,j.ended,j.extended,j.battery,j.order,j.cash,j.wall,j.core,j.remaining);
         fields(j.phase,j.plan,j.campaign,j.reserved);
         if(j.phase<0||j.phase>3) throw std::runtime_error("contract");
+        if(reading) g.book.weekStart.reset();
         ledger(g.book);
         fields(g.council.ready,g.council.pause);
         for(int& vote:g.council.votes) {
@@ -280,6 +281,16 @@ static bool parse_book(const std::filesystem::path& file, Ledger& b) {
         Packet packet{std::move(contents),0,true};
         Ledger loaded;
         packet.ledger(loaded,header[1]);
+        if(header[1]>=12){
+            bool embedded=false;
+            packet.field(embedded);
+            if(embedded){
+                auto start=std::make_shared<Ledger>();
+                packet.ledger(*start,header[1]);
+                if(!loaded.matches_start(*start))return false;
+                loaded.weekStart=std::move(start);
+            }
+        }
         if(packet.cursor!=packet.bytes.size()||!loaded.settled||!loaded.worked||loaded.running||
            loaded.receipts[loaded.day-1].day!=loaded.day) return false;
         b=loaded;
@@ -289,7 +300,21 @@ static bool parse_book(const std::filesystem::path& file, Ledger& b) {
 
 bool restore_book(const std::filesystem::path& root, Ledger& b,bool* recovered) {
     if(recovered) *recovered=false;
-    if(parse_book(root/"campaign.ek",b)) return true;
+    auto load=[&](const auto& file){
+        if(!parse_book(file,b))return false;
+        // Old saves kept the boundary in a sibling directory. Bind it now so
+        // that the next daily backup can travel independently of that directory.
+        if(b.day>7&&!b.weekStart){
+            auto prior=std::make_shared<Ledger>();
+            const auto slot=root/(b.day<=14?"week-2":"week-3");
+            if(parse_book(slot/"campaign.ek",*prior)&&b.matches_start(*prior)){
+                prior->weekStart.reset();
+                b.weekStart=std::move(prior);
+            }
+        }
+        return true;
+    };
+    if(load(root/"campaign.ek")) return true;
     namespace fs=std::filesystem;
     try {
         auto folder=root/"Backups";
@@ -299,7 +324,7 @@ bool restore_book(const std::filesystem::path& root, Ledger& b,bool* recovered) 
             if(entry.is_regular_file() && entry.path().extension()==".ek" &&
                entry.path().filename().string().starts_with("save-")) files.push_back(entry.path());
         std::sort(files.rbegin(),files.rend());
-        for(auto& file:files) if(parse_book(file,b)) {
+        for(auto& file:files) if(load(file)) {
             if(recovered) *recovered=true;
             return true;
         }
@@ -333,6 +358,12 @@ bool store_book(const std::filesystem::path& root,const Ledger& b) {
         Packet packet;
         Ledger copy=b;
         packet.ledger(copy);
+        bool embedded=bool(b.weekStart);
+        packet.field(embedded);
+        if(embedded){
+            Ledger start=*b.weekStart;
+            packet.ledger(start);
+        }
         const unsigned header[]={0x4b424b45u,saveVersion,checksum(packet.bytes)};
         auto stamp=std::to_string(std::chrono::system_clock::now().time_since_epoch().count())+
             "-"+std::to_string(GetCurrentProcessId());

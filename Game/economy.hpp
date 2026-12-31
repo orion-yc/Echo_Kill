@@ -1,5 +1,6 @@
 #pragma once
 #include <array>
+#include <memory>
 #include <string>
 
 namespace ek {
@@ -22,6 +23,7 @@ struct Receipt {
     int day=0,buyer=-1,paid=0,cash=0,parts=0,common=0,refined=0,wall=0,heat=0,tide=0;
     bool inspection=false;
     std::array<Work,4> crew{};
+    bool operator==(const Receipt&) const = default;
 };
 struct NightPreview {
     Receipt receipt{};
@@ -41,6 +43,9 @@ struct Workshop {
     bool remove(int station,int socket,bool afterWork);
 };
 struct Ledger {
+    // Host-only snapshot at the last week boundary. Never chain previous weeks.
+    std::shared_ptr<const Ledger> weekStart;
+    bool matches_start(const Ledger& prior) const;
     int port=0, sign=0, codex=0;
     int reputation=0, shadow=0, assisted=0, route=0, stage=0;
     bool witness=false;
