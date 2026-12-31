@@ -6,14 +6,29 @@
 namespace ek {
 Preferences prefs;
 static std::array<bool,512> edges{};
+static std::string physicalText;
 static int firstKey=0;
 void sample_keys(){
     edges.fill(false);
+    physicalText.clear();
     firstKey=0;
     for(int code=GetKeyPressed();code;code=GetKeyPressed()) {
         if(!firstKey)firstKey=code;
         if(code>0&&code<int(edges.size()))edges[code]=true;
+        if((code>=KEY_ZERO&&code<=KEY_NINE)||(code>=KEY_A&&code<=KEY_Z)||code==KEY_PERIOD)
+            physicalText+=char(code);
     }
+}
+void type_room(std::string& address){
+    // Prefer translated characters. Physical letter/digit keys still work when
+    // the keyboard layout or input method produces no ASCII text.
+    std::string typed;
+    for(int c=GetCharPressed();c;c=GetCharPressed()){
+        if(c>='a'&&c<='z') c-=32;
+        if((c>='0'&&c<='9')||c=='.'||(c>='A'&&c<='Z'))typed+=char(c);
+    }
+    if(typed.empty())typed=physicalText;
+    if(address.size()<15)address+=typed.substr(0,15-address.size());
 }
 bool tapped(int code){
     return code>0&&code<int(edges.size())&&(edges[code]||IsKeyPressed(code));

@@ -201,6 +201,7 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
     bool previousHelm=false;
     float lastCourse=0;
     std::string ip,broker;
+    const int relayPort=passage?passage->port:27078;
     if(!smoke) {
         std::ifstream address(data/"relay.txt");
         address >> broker;
@@ -324,7 +325,7 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
         net.poll(world);
         if(perf) perf->arrange(world,net,yaw);
         if(passage) {
-            int result=passage->input(world,net,menu,entering,ledger,market,routes);
+            int result=passage->input(world,net,menu,entering,ledger,market,routes,ip);
             if(result<0) return 106;
             if(result>0) break;
         }
@@ -356,6 +357,7 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
             poll=false;
             continue;
         }
+        bool previouslyEntering=entering;
         if (menu && !pending && !entering && !smoke && !online) {
             for(int k=0;k<3;k++) if(tapped(KEY_ONE+k)&&profile.start(world,k)) {
                 menu=ledger=history=writeError=false;
@@ -379,11 +381,11 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
             }
             if(tapped(KEY_G)) {
                 if(broker.empty()) net.notice="请先在玩家目录的 relay.txt 填写中继地址";
-                else if(net.relay(broker,27078)) { menu=false; DisableCursor(); }
+                else if(net.relay(broker,relayPort)) { menu=false;if(!testing)DisableCursor(); }
             }
             if(tapped(KEY_U)&&!lastRoom.empty()) {
-                if(lastRoom.starts_with("R")) net.relay(broker,27078,lastRoom);
-                else net.join(lastRoom,27077);
+                if(lastRoom.starts_with("R")) net.relay(broker,relayPort,lastRoom);
+                else net.join(lastRoom,passage?passage->port:27077);
                 continue;
             }
         }
@@ -404,16 +406,13 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
             net.leave(); world={}; viewed=0; yaw=0; playing=pending=false;
         }
         if (entering) {
-            for(int c=GetCharPressed();c;c=GetCharPressed()){
-                if(c>='a'&&c<='z') c-=32;
-                if(ip.size()<15 && ((c>='0' && c<='9')||c=='.'||(c>='A'&&c<='Z'))) ip+=char(c);
-            }
+            if(previouslyEntering)type_room(ip);
             if(tapped(KEY_BACKSPACE)&&!ip.empty()) ip.pop_back();
             if(tapped(KEY_ENTER)){
                 entering=false;
                 if(ip.starts_with("R")){
                     if(broker.empty()) net.notice="未设置中继地址";
-                    else net.relay(broker,27078,ip);
+                    else net.relay(broker,relayPort,ip);
                 } else net.join(ip.empty()?"127.0.0.1":ip,passage?passage->port:27077);
                 if(net.mode==Session::Client) lastRoom=ip.empty()?"127.0.0.1":ip;
                 continue;
@@ -839,6 +838,8 @@ int main(int argc,char** argv) {
         if(argc==2&&std::string(argv[1])=="--settings-read") return ek::preferences_test(true);
         if(argc==2&&std::string(argv[1])=="--audio-test") return ek::acoustics_test();
         if(argc==3&&std::string(argv[1])=="--relay-test") return ek::relay_service(std::stoi(argv[2]),true);
+        if(argc==4&&std::string(argv[1])=="--relay-passage")
+            return ek::relay_service(std::stoi(argv[2]),true,std::stoi(argv[3]));
         if(argc==2&&std::string(argv[1])=="--relay") return ek::relay_service(27078,false);
         if(argc==3&&std::string(argv[1])=="--invite-test") return ek::invite_test(std::stoi(argv[2]));
         if(argc==2 && std::string(argv[1])=="--save-test") return ek::save_test(false);

@@ -16,8 +16,7 @@ function Evidence([string]$name,[string]$path){
 $exe=(Get-FileHash -LiteralPath "$stage/Echo_Kill.exe").Hash
 $log=[IO.File]::ReadAllText($reg)
 if(!$log.StartsWith("SHA256 $exe") -or !$log.Contains('PASS TestPerformance') -or
-    !$log.Contains('PASS 4 instances; 21 receipts per seat') -or
-    !$log.Contains('PASS 1 instances; 21 receipts per seat')){throw 'Incomplete candidate regression'}
+    !$log.Contains('PASS 210 daily records across 10 participants')){throw 'Incomplete candidate regression'}
 $appZip=Join-Path $buildRoot "Echo_Kill-$Version-win64.zip"
 $appHash=(Get-FileHash -LiteralPath $appZip).Hash
 $app=[IO.Compression.ZipFile]::OpenRead($appZip)
@@ -54,9 +53,14 @@ foreach($n in 2,3,4){
         Evidence "Test/$name" "$test/$name"
     }
 }
-foreach($n in 1,4) {
+foreach($n in 1..4) {
     $id=[regex]::Match($log,"Passage-$n-[0-9]+").Value
     if(!$id){throw "Missing $n player record"}
+    if($n -eq 2){
+        foreach($week in 1..3){
+            Evidence "$id/relay-week-$week.log" "$test/$id/relay-week-$week.log"
+        }
+    }
     foreach($i in 0..($n-1)){
         foreach($file in 'week-1.log','week-2.log','week-3.log','day-8.png','day-21.png'){
             Evidence "$id/$i/$file" "$test/$id/$i/$file"

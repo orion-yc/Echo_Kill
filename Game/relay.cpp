@@ -24,8 +24,8 @@ struct Call {
 }
 
 // A room accepts only pre-connected Echo_Kill endpoints. No arbitrary destination forwarding.
-int relay_service(int port,bool loopbackOnce) {
-    if(port<1024 || port>65535) return 60;
+int relay_service(int port,bool loopbackOnce,int campaignWeek) {
+    if(port<1024||port>65535||campaignWeek<0||campaignWeek>3||(!loopbackOnce&&campaignWeek)) return 60;
     WSADATA ws{};
     if(WSAStartup(MAKEWORD(2,2),&ws)) return 61;
     SOCKET listener=socket(AF_INET,SOCK_STREAM,IPPROTO_TCP);
@@ -39,12 +39,33 @@ int relay_service(int port,bool loopbackOnce) {
         if(listener!=INVALID_SOCKET) closesocket(listener);
         WSACleanup(); return 62;
     }
-    std::ofstream log(init_storage(loopbackOnce)/"relay.log");
+    auto folder=init_storage(loopbackOnce);
+    if(campaignWeek){
+        folder/="Passage-2-"+std::to_string(port);
+        fs::create_directories(folder);
+    }
+    std::ofstream log(folder/(campaignWeek?"relay-week-"+std::to_string(campaignWeek)+".log":"relay.log"));
     log<<"ready "<<port<<std::endl;
     std::array<Call,48> calls{};
-    bool matched=false,finished=false;
+    bool matched=false,finished=false,cut=false;
     auto started=GetTickCount64();
-    while(!loopbackOnce || (!finished && GetTickCount64()-started<30000)){
+    const auto deadline=campaignWeek==2?300000ull:campaignWeek?100000ull:30000ull;
+    auto checkAt=started;
+    while(!loopbackOnce || (!finished && GetTickCount64()-started<deadline)){
+        // Only the independent loopback test broker can cut a live TCP pair.
+        // No client ever receives a simulated disconnect message.
+        if(campaignWeek==2&&!cut&&matched&&GetTickCount64()>=checkAt){
+            checkAt=GetTickCount64()+25;
+            std::string code;
+            std::ifstream request(folder/"interrupt.txt");
+            if(request>>code)for(auto& call:calls){
+                if(call.pair<0||call.greeting!="J"+code)continue;
+                calls[call.pair].stop();call.stop();
+                cut=true;
+                log<<"interrupted first TCP pair, room retained"<<std::endl;
+                break;
+            }
+        }
         SOCKET newcomer=accept(listener,nullptr,nullptr);
         if(newcomer!=INVALID_SOCKET) {
             for(auto& c:calls) if(c.sock==INVALID_SOCKET) {
@@ -112,7 +133,8 @@ int relay_service(int port,bool loopbackOnce) {
     for(auto& c:calls) c.stop();
     closesocket(listener);
     WSACleanup();
-    log<<"relay exit "<<(finished&&matched)<<std::endl;
-    return finished&&matched?0:63;
+    const bool success=finished&&matched&&(campaignWeek!=2||cut);
+    log<<"relay exit "<<success<<std::endl;
+    return success?0:63;
 }
 }

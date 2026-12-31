@@ -23,8 +23,26 @@ Check-Run TestRoom
 Check-Run TestRoom @{Relay=$true}
 Check-Run TestFleet
 if($Campaigns) {
-    Check-Run TestPassage
-    Check-Run TestPassage @{Players=4}
+    foreach($count in 1..4){ Check-Run TestPassage @{Players=$count} }
+    $runs=[IO.File]::ReadAllText($record)
+    $baseline=''
+    foreach($count in 1..4) {
+        $group=[regex]::Match($runs,"Passage-$count-[0-9]+").Value
+        if(!$group){throw "Missing $count player campaign"}
+        foreach($member in 0..($count-1)) {
+            $receipts=foreach($week in 1..3) {
+                Get-Content -LiteralPath "$base/$group/$member/week-$week.log" | Where-Object {$_ -match '^D\d+,buyer='}
+            }
+            if(@($receipts).Count -ne 21){throw "Incomplete records: $group/$member"}
+            foreach($day in 1..21){
+                if(!$receipts[$day-1].StartsWith("D$day,")){throw "Missing day $day for $group/$member"}
+            }
+            $actual=$receipts -join '|'
+            if(!$baseline){$baseline=$actual}
+            elseif($actual -cne $baseline){ throw "Ledger differs across party sizes: $group/$member" }
+        }
+    }
+    'PASS 210 daily records across 10 participants' | Add-Content -LiteralPath $record
 }
 if($Performance) { Check-Run TestPerformance }
 if((Get-FileHash -LiteralPath $exe).Hash -cne $binary) {throw 'EXE changed during regression'}

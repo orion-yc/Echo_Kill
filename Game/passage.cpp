@@ -3,17 +3,24 @@
 
 namespace ek {
 Passage::Passage(int w,int n,int id,int tcp):week(w),count(n),index(id),port(tcp){
-    if(w<1||w>3||(n!=1&&n!=4)||id<0||id>=n||tcp<32000||tcp>48000)
+    if(w<1||w>3||n<1||n>4||id<0||id>=n||tcp<32000||tcp>48000)
         throw std::invalid_argument("passage");
     data=init_storage(true)/("Passage-"+std::to_string(n)+"-"+std::to_string(tcp))/std::to_string(id);
     fs::create_directories(data);
     log.open(data/("week-"+std::to_string(w)+".log"));
+    if(count==2) {
+        pilot=1;
+        std::ofstream(data/"relay.txt")<<"127.0.0.1\n";
+    }
     logged=(week-1)*7;
 }
-int Passage::input(const Voyage& g,const Session& net,bool menu,bool entering,bool ledger,bool market,bool routes){
+int Passage::input(const Voyage& g,const Session& net,bool menu,bool entering,bool ledger,bool market,bool routes,
+                   const std::string& address){
     const double now=GetTime();
     if(!start) start=now;
     const bool host=!index,solo=count==1;
+    const bool relay=count==2;
+    const unsigned all=(1u<<count)-1;
     const int seat=net.seat;
     auto& b=g.book;
     const int d=b.day;
@@ -41,24 +48,75 @@ int Passage::input(const Voyage& g,const Session& net,bool menu,bool entering,bo
     };
     if(now-start>(week==2&&!solo?285:90)) return fail("timeout");
     if(!entered&&menu&&net.mode==Session::Offline) {
-        if(!host) return key(entering?KEY_ENTER:KEY_J);
+        if(!host) {
+            if(!entering)return key(KEY_J);
+            if(!relay)return key(KEY_ENTER);
+            if(invite.empty()){
+                std::ifstream in(data.parent_path()/("invite-"+std::to_string(week)+".txt"));
+                if(!(in>>invite)||invite.size()!=8||invite[0]!='R')return fail("relay code");
+            }
+            if(!invite.starts_with(address))return fail("typed code differs");
+            if(address.size()<invite.size())return key(invite[address.size()]);
+            return key(KEY_ENTER);
+        }
         if(week>1&&b.day==1) return key(KEY_C);
-        return key(solo?KEY_ENTER:KEY_H);
+        return key(solo?KEY_ENTER:relay?KEY_G:KEY_H);
     }
     if(!entered&&host&&!solo&&net.mode==Session::Offline)
         return key(KEY_ESCAPE);
     if(seat<0) return key(0);
     if(!entered&&host&&!solo&&net.mode==Session::Host) {
+        if(relay){
+            if(net.notice!="中继已就绪")return key(0);
+            std::ofstream out(data.parent_path()/("invite-"+std::to_string(week)+".txt"));
+            out<<net.code<<std::endl;
+            if(!out)return fail("relay invite file");
+        }
         log<<"listening "<<port<<std::endl;
         entered=1;
     }
-    if(!solo&&net.present!=15){
+    if(relay&&week==2&&entered==2&&!recovered){
+        if(!host&&!requested&&g.helm==pilot&&g.boat.z<-15.f&&g.grid.paid){
+            std::ofstream signal(data.parent_path()/"interrupt.txt");
+            signal<<net.code<<std::endl;
+            if(!signal)return fail("request drop");
+            requested=true;
+            previousZ=g.boat.z;previousPress=g.grid.press;
+            previousCash=g.job.cash;previousParts=g.grid.scrap;previousWall=g.job.wall;
+            log<<"requested TCP interruption while sailing z="<<previousZ<<" press="<<previousPress<<std::endl;
+        }
+        if(net.present!=all&&((host&&(g.held&2u))||(!host&&requested&&net.mode==Session::Offline))){
+            if(!lostAt){
+                lostAt=now;
+                if(host){
+                    previousZ=g.boat.z;previousPress=g.grid.press;
+                    previousCash=g.job.cash;previousParts=g.grid.scrap;previousWall=g.job.wall;
+                }
+                log<<"TCP gap held="<<g.held<<" seat="<<seat<<std::endl;
+            }
+            if(now-lostAt>8)return fail("rejoin timed out");
+            if(!host&&menu&&now-lostAt>.8)return key(KEY_U);
+            return key(0);
+        }
+        if(lostAt&&net.present==all){
+            if(seat!=index||g.helm!=pilot||!g.crew[pilot].driving||g.crew[pilot].pos.z!=g.boat.z||
+               fabsf(g.boat.z-previousZ)>(host?.01f:2.f)||g.grid.press<previousPress||
+               g.job.cash!=previousCash||g.grid.scrap!=previousParts||g.job.wall!=previousWall||
+               (!host&&net.code!=invite))return fail("reconnect changed state");
+            recovered=true;
+            log<<"restored by U seat="<<seat<<" helm="<<g.helm<<" z="<<g.boat.z
+               <<" press="<<g.grid.press<<" cash="<<g.job.cash<<" scrap="<<g.grid.scrap
+               <<" wall="<<g.job.wall<<std::endl;
+        }
+    }
+    if(!solo&&net.present!=all){
         if(doneAt) return 1;
         if(entered==2) return fail("disconnected");
         return key(0);
     }
     if(entered!=2){
         entered=2;
+        if(relay&&(!net.code.starts_with("R")||(!host&&net.code!=invite)))return fail("not relayed");
         log<<"ready seat="<<seat<<" day="<<d<<" cash="<<b.cash<<" wall="<<b.wall<<std::endl;
     }
     if(menu) return key(KEY_ENTER);
@@ -89,6 +147,7 @@ int Passage::input(const Voyage& g,const Session& net,bool menu,bool entering,bo
     const auto& p=g.crew[seat].pos;
     if(g.job.live||g.job.ended){
         if(g.job.ended){
+            if(relay&&!recovered)return fail("missing relay recovery");
             if(!g.job.order||!g.grid.recovered||(!solo&&(!atSea||!pressSeen||!craneSeen))) return fail("lost rush job");
             if(!doneAt){
                 doneAt=now;
@@ -105,25 +164,28 @@ int Passage::input(const Voyage& g,const Session& net,bool menu,bool entering,bo
         }
         pressSeen|=g.grid.feed==1;
         craneSeen|=g.grid.feed==2;
-        atSea|=g.crew[2].zone==Zone::Wreck;
-        if(seat==0) return key(!g.job.extended?KEY_F:0);
-        if(seat==1){
-            if(g.grid.paid) return key(0);
+        atSea|=g.crew[pilot].zone==Zone::Wreck;
+        if(seat==0&&!g.job.extended)return key(KEY_F);
+        if(seat==0&&count==4)return key(0);
+        if(seat==(relay?0:1)&&!g.grid.paid){
             if(g.target(seat)==Act::Press) return key(KEY_E);
             if(p.z>3.8f) return key(KEY_W,true);
             return key(KEY_A,true);
         }
-        if(seat==2){
+        if(!relay&&seat==1)return key(0);
+        if(seat==pilot){
             if(g.grid.secured) return key(0);
             auto act=g.target(seat);
             if((act==Act::Board&&g.crew[seat].zone==Zone::Yard)||act==Act::Land||act==Act::Cable) return key(KEY_E);
             if(g.crew[seat].zone==Zone::Wreck&&p.x>-.95f) return key(KEY_A,true);
             if(g.crew[seat].zone==Zone::Yard&&p.x>.32f) return key(KEY_A,true);
+            if(g.crew[seat].zone==Zone::Yard&&p.x<-.32f) return key(KEY_D,true);
             return key(KEY_W,true);
         }
         if(g.grid.feed==2||g.grid.recovered) return key(0);
         if(g.target(seat)==Act::Crane) return key(g.grid.press>=Power::pressTime?KEY_E:0);
         if(p.z>.5f&&p.x>.25f) return key(KEY_A,true);
+        if(p.z>.5f&&p.x<-.25f) return key(KEY_D,true);
         if(p.z>-2.35f) return key(KEY_W,true);
         return key(KEY_D,true);
     }
@@ -155,7 +217,7 @@ int Passage::input(const Voyage& g,const Session& net,bool menu,bool entering,bo
     const int orders[]={2,0,2,0,0,2,0};
     const int desired=b.final_vote()?1:orders[(d-1)%7];
     if(b.final_vote()&&!(b.routes()&2))return fail("shipyard locked");
-    if(d==21&&!b.worked&&(seat==2||solo)&&b.jobs[2]!=Work::Refine) return key(KEY_F3);
+    if(d==21&&!b.worked&&controller(2,all)==seat&&b.jobs[2]!=Work::Refine) return key(KEY_F3);
     if(g.council.votes[seat]!=desired) return key(KEY_ONE+desired);
     if(!solo&&!(g.council.ready&(1u<<seat))) return key(KEY_SPACE);
     if(host&&g.council.approved(net.present)&&b.assignedBuyer==desired) return key(KEY_ENTER);

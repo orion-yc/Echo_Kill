@@ -27,6 +27,8 @@
 | 设备混音与跨楼层衰减 | `.\Scripts\TestAudio.ps1 -NoBuild` |
 | 1080p 设置和首单按键回放 | `.\Scripts\TestUI.ps1 -NoBuild` |
 | 三次独立启动完成单机 21 天 | `.\Scripts\TestPassage.ps1 -NoBuild` |
+| 双人通过回环中继航行 21 天，含海上断线和 U 重连 | `.\Scripts\TestPassage.ps1 -NoBuild -Players 2` |
+| 三人分管 2/1/1 四个工位完成三周 | `.\Scripts\TestPassage.ps1 -NoBuild -Players 3` |
 | 四个独立进程完成三周、切电、终局 | `.\Scripts\TestPassage.ps1 -NoBuild -Players 4` |
 | 同一构建的全套自动回归与性能 | `.\Scripts\Regression.ps1 -NoBuild -Campaigns -Performance` |
 | 双进程房主与好友测试 | `.\Scripts\TestRoom.ps1` |

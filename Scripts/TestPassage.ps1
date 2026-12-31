@@ -1,5 +1,5 @@
 param([ValidatePattern('^[A-Za-z0-9_-]+$')][string]$Version='Dev',
-    [ValidateSet(1,4)][int]$Players=1,[switch]$NoBuild,
+    [ValidateSet(1,2,3,4)][int]$Players=1,[switch]$NoBuild,
     [ValidateRange(1,3)][int]$FromWeek=1,[int]$Port=0)
 . "$PSScriptRoot/Environment.ps1"
 if (!$NoBuild) { & "$PSScriptRoot/Build.ps1" -Version $Version }
@@ -13,6 +13,17 @@ Write-Host "Campaign: $base"
 foreach($week in $FromWeek..3){
     $procs=@()
     $when=[datetime]::UtcNow
+    if($Players -eq 2) {
+        $brokerLog="$base/relay-week-$week.log"
+        $broker=Start-Process -FilePath $exe -ArgumentList '--relay-passage',$Port,$week -WorkingDirectory $localTemp -WindowStyle Hidden -PassThru
+        for($n=0;$n -lt 150;$n++) {
+            if($broker.HasExited){throw "Campaign relay exited $($broker.ExitCode)"}
+            $entry=Get-Item -LiteralPath $brokerLog -ErrorAction SilentlyContinue
+            if($entry -and $entry.LastWriteTimeUtc -ge $when -and (Select-String -LiteralPath $brokerLog -SimpleMatch "ready $Port")){break}
+            Start-Sleep -Milliseconds 50
+        }
+        if($n -eq 150){throw 'Campaign broker not ready'}
+    }
     foreach($i in 0..($Players-1)){
         $procs+=Start-Process -FilePath $exe -ArgumentList '--passage',$week,$Players,$i,$Port -WorkingDirectory $localTemp -WindowStyle Hidden -PassThru
         if(!$i -and $Players -gt 1) {
@@ -26,6 +37,7 @@ foreach($week in $FromWeek..3){
         }
     }
     $expected=''
+    $seats=@()
     foreach($i in 0..($Players-1)){
         $p=$procs[$i]
         if(!$p.WaitForExit(300000)) {throw "Stalled process $($p.Id)"}
@@ -33,8 +45,24 @@ foreach($week in $FromWeek..3){
         $records=@($lines -match '^D\d+,buyer=')
         Write-Host "Week $week, PID $($p.Id), exit $($p.ExitCode), $($lines[-1])"
         if($p.ExitCode -or $records.Count -ne 7 -or !($lines -match '^finish ')) {throw "Incomplete week $week for client $i"}
+        $seat=$lines -match '^ready seat='
+        if(@($seat).Count -ne 1 -or $seat[0] -notmatch '^ready seat=(\d) '){ throw "Missing seat for client $i" }
+        $seats+=[int]$Matches[1]
+        if($Players -eq 2 -and $week -eq 2) {
+            if(!($lines -match '^TCP gap ') -or !($lines -match '^restored by U ') -or
+               !($lines -match '^D8 delay=1 press=48 crane=52 sea=1 recovered=1')){
+                throw "Missing two-player relay evidence at client $i"
+            }
+            $lines -match '^restored by U '
+        }
         if(!$i){$expected=$records -join '|';$records}
         elseif(($records -join '|') -cne $expected){throw "Mismatched receipts at client $i"}
+    }
+    if(($seats | Sort-Object) -join ',' -cne ((0..($Players-1)) -join ',')){throw 'Seat set differs'}
+    if($Players -eq 2){
+        if(!$broker.WaitForExit(8000) -or $broker.ExitCode){throw "Campaign broker failed: $($broker.ExitCode)"}
+        $pairs=@(Select-String -LiteralPath $brokerLog -Pattern '^connected$').Count
+        if($pairs -ne (1+[int]($week -eq 2))){throw "Unexpected number of relay connections: $pairs"}
     }
 }
 Write-Host "PASS $Players instances; 21 receipts per seat, 2 restarts, shipyard ending"

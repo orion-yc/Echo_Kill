@@ -31,6 +31,7 @@ struct Options {
 extern Preferences prefs;
 void sample_keys();
 bool tapped(int code);
+void type_room(std::string& address);
 void begin_ui();
 int preferences_test(bool read);
 }
