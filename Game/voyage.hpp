@@ -21,6 +21,10 @@ struct Power {
     int feed=0, scrap=2, goods=0;
     float press=0, crane=0;
     bool paid=false, secured=false, recovered=false;
+    bool press_running() const {return feed==1&&paid&&press<pressTime;}
+    bool crane_running(bool battery) const {return secured&&!recovered&&(feed==2||battery);}
+    bool press_paused() const {return paid&&press<pressTime&&feed!=1;}
+    bool crane_paused(bool battery) const {return secured&&!recovered&&!crane_running(battery);}
     void switch_to(int machine);
     void advance(float dt,bool battery=false);
 };

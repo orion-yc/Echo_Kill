@@ -183,6 +183,35 @@ int invite_test(int port){
     if(world.book.cash!=93||world.book.wall!=9||world.target(1)==Act::Rescue)return 103;
     for(int i=0;i<3;i++)if(replicas[i].book.cash!=93||replicas[i].book.wall!=9||!replicas[i].book.rescued)return 104;
     report<<"D8 four seats: two rescuers, four requests, cash=93 wall=9 after filing, single reward PASS"<<std::endl;
+    world=Voyage{};
+    world.online=host.present;
+    host.step(world,{.start=true},.02f);
+    world.crew[0].pos={2.6f,1.2f,-2.6f};
+    world.crew[1].pos={-2,1.2f,3.5f};
+    world.crew[2].zone=Zone::Wreck;
+    world.crew[2].pos={-1.f,1.2f,-42.7f};
+    world.crew[3].pos={2,1.2f,3.5f};
+    pump(10);
+    clients[0].step(replicas[0],{.use=true},.04f);
+    clients[1].step(replicas[1],{.use=true},.04f);
+    pump(10);
+    if(!world.grid.press_running()||!world.grid.crane_paused(false))return 105;
+    host.step(world,{.use=true},.02f);
+    pump(8);
+    if(!world.grid.press_paused()||!world.grid.crane_running(false))return 106;
+    clients[2].step(replicas[2],{.special=true},.04f);
+    pump(10);
+    if(!world.job.battery||world.grid.feed||world.job.wall!=3)return 107;
+    clients[0].step(replicas[0],{.use=true},.04f);
+    pump(8);
+    host.step(world,{.use=true},.02f);
+    pump(10);
+    for(int i=0;i<3;i++){
+        const auto& v=replicas[i];
+        if(!v.job.battery||v.job.wall!=3||!v.grid.press_running()||!v.grid.crane_running(true)||
+           v.grid.press<.3f||v.grid.crane<.3f||v.outage())return 108;
+    }
+    report<<"P4 battery, P2 resume; P1 crane cannot steal mains, all peers advancing, wall=3 PASS"<<std::endl;
     host.leave();
     for(int i=0;i<40 && clients[0].mode==Session::Client;i++){
         clients[0].poll(replicas[0]);
@@ -202,7 +231,7 @@ static bool room_frame(const Voyage& g, const Session& net, bool host) {
     BeginDrawing();
     paint.draw(g,follow(g,net.seat,0,.4f),1.4f,net.present);
     team_status(ui,g,net.present,net.seat);
-    power_status(ui,g.grid);
+    power_status(ui,g);
     bool ok=capture(init_storage(true),host?"host.png":"peer.png");
     EndDrawing();
     if(ui.texture.id!=GetFontDefault().texture.id) UnloadFont(ui);

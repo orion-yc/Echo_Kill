@@ -56,22 +56,31 @@ void team_status(Font ui,const Voyage& g,unsigned mask,int local) {
     }
 }
 
-void power_status(Font ui,const Power& grid){
+void power_status(Font ui,const Voyage& world){
+    const auto& grid=world.grid;
+    const auto& job=world.job;
+    const bool battery=job.live&&job.battery;
     const Color amber{255,177,72,255}, idle{161,184,186,255};
-    DrawRectangle(946,195,300,104,{8,19,24,220});
+    DrawRectangle(914,195,332,104,{8,19,24,229});
     for(int row=0;row<2;row++) {
-        const bool on=grid.feed==row+1;
+        const bool on=row?grid.crane_running(battery):grid.press_running();
+        const bool paused=row?grid.crane_paused(battery):grid.press_paused();
         float fraction=row?grid.crane/Power::craneTime:grid.press/Power::pressTime;
         int y=205+31*row;
         const char* name=row?"吊机":"生产";
-        const char* state=fraction>=1?"完成":row&&!grid.secured?"待挂接":on?"运行":"待机";
-        DrawTextEx(ui,TextFormat("%s  %s",name,state),{960.f,float(y)},17,1,on?amber:idle);
-        DrawRectangle(1074,y+4,104,10,{52,72,78,255});
-        DrawRectangle(1074,y+4,int(104*fraction),10,on?amber:idle);
-        DrawTextEx(ui,TextFormat("%i%%",int(100*fraction)),{1190.f,float(y)},16,0,RAYWHITE);
+        const char* state=fraction>=1?"完成":job.ended?"结束":row&&job.core!=-1?"已拆芯":
+            row&&!grid.secured?"待挂接":paused?"暂停":on?(row&&battery?"电池":"运行"):"待机";
+        const Color color=paused?Color{255,145,127,255}:on&&row&&battery?Color{126,235,255,255}:on?amber:idle;
+        DrawTextEx(ui,TextFormat("%s  %s",name,state),{928.f,float(y)},17,1,color);
+        DrawRectangle(1026,y+4,97,10,{52,72,78,255});
+        DrawRectangle(1026,y+4,int(97*fraction),10,color);
+        const float remaining=row?Power::craneTime-grid.crane:Power::pressTime-grid.press;
+        int seconds=int(ceilf(remaining/(world.book.beacon?.75f:1.f)));
+        DrawTextEx(ui,TextFormat("%i%%",int(100*fraction)),{1132.f,float(y)},16,0,RAYWHITE);
+        if((paused||on)&&!job.ended)DrawTextEx(ui,TextFormat("余%d秒",seconds),{1180.f,float(y)},15,0,color);
     }
-    DrawTextEx(ui,TextFormat("废件 %i   成品 %i   供电 %s",grid.scrap,grid.goods,
-        grid.feed==1?"生产":grid.feed==2?"吊机":"断开"),{960,270},16,0,amber);
+    DrawTextEx(ui,TextFormat("废件 %i   成品 %i   主电 %s%s",grid.scrap,grid.goods,
+        grid.feed==1?"生产":grid.feed==2?"吊机":"空闲",battery?"   电池已接入":""),{928,270},15,0,amber);
 }
 
 void contract_ui(Font ui,const Voyage& w,int me) {
@@ -671,7 +680,7 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
                 label("F2 - F4  接管伙伴",956,53,17,amber);
             if(net.mode!=Session::Offline&&!world.book.rescued&&!world.book.worked&&!world.job.live)
                 label("额外委托  /  搜救沉船右舷",34,guide?413:172,17,amber);
-            power_status(ui,world.grid);
+            power_status(ui,world);
             weather_hud(ui,world);
             if(world.target(viewed)==Act::Bench) bench_ui(ui,world);
             if(!world.job.live&&world.target(viewed)==Act::Cable)
@@ -813,7 +822,7 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
             BeginDrawing();
             painter.draw(view,{pos,target,{0,1,0},48,CAMERA_PERSPECTIVE},time,actors);
             if(hud) {
-                power_status(ui,view.grid);
+                power_status(ui,view);
                 weather_hud(ui,view);
                 std::string verb=view.action(0);
                 if(!verb.empty()) {
@@ -878,10 +887,27 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
         BeginDrawing();
         painter.draw(view,follow(view,1,.75f,.36f),7.f,3);
         contract_ui(ui,view,1);
-        power_status(ui,view.grid);
+        power_status(ui,view);
         weather_hud(ui,view);
         captured &= capture(data,"rescue.png");
         EndDrawing();
+        view.crew[0].pos={-2,1.2f,3.5f};
+        view.tick(0,{.use=true},.016f);
+        view.advance(4);
+        view.crew[0].pos={2.6f,1.2f,-2.6f};
+        view.tick(0,{.use=true},.016f);
+        view.advance(6);
+        view.crew[0].pos={2,1.2f,3.5f};
+        view.tick(0,{.special=true},.016f);
+        if(!view.job.battery||!view.grid.press_paused()||!view.grid.crane_running(true))return 122;
+        view.crew[0].pos={2.6f,1.2f,-2.6f};
+        shot("battery-handoff.png",{1.1f,3.27f,-.61f},{3.54f,2.36f,-2.6f},3,true);
+        view.crew[0].pos={-2,1.2f,3.5f};
+        view.tick(0,{.use=true},.016f);
+        view.advance(13);
+        if(view.outage()||view.grid.crane!=19||view.grid.press!=17)return 123;
+        view.crew[0].pos={2.6f,1.2f,-2.6f};
+        shot("battery-parallel.png",{1.1f,3.27f,-.61f},{3.54f,2.36f,-2.6f},3,true);
         view=Voyage{};
         view.shiftSeconds=224;view.book.day=7;
         view.crew[0].pos={13.5f,5.2f,3.01f};

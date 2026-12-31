@@ -387,7 +387,8 @@ void dock_base() {
     }
     box(-2.91f,2.13f,3.5f,.24f,.71f,1.45f,blackiron);
 }
-void dock_model(const Power& grid) {
+void dock_model(const Voyage& world) {
+    const auto& grid=world.grid;
     for(int i=0;i<5;i++)
         box(-2.77f,2.3f,2.99f+i*.25f,.05f,.11f,.19f,
             grid.press>i*Power::pressTime/5.f?bulb:zinc);
@@ -405,7 +406,9 @@ void dock_model(const Power& grid) {
     for (float x:{1.f,1.2f}) pipe({x,6,-3},{x,height+.19f,-3},.027f,blackiron);
     box(1.1f,height,-3,.46f,.41f,.29f,paint);
     box(3.48f,2.49f,-2.89f,.28f,.59f,.7f,blackiron);
-    box(3.32f,2.5f,-2.89f,.08f,.19f,.44f,grid.feed==2?bulb:orange);
+    const bool battery=world.job.battery&&!world.job.ended;
+    box(3.32f,2.5f,-2.89f,.08f,.19f,.44f,grid.crane_running(battery)?
+        (battery?Color{126,235,255,255}:bulb):orange);
     if(grid.recovered) {
         box(1.1f,3.96f,-3,1.5f,1.4f,1.45f,orange);
         pipe({1.1f,4.5f,-3},{1.1f,height,-3},.04f,blackiron);

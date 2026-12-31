@@ -25,7 +25,13 @@ Secondary Voyage::alternative(int seat) const {
 void Voyage::extra(int seat) {
     switch(alternative(seat)) {
     case Secondary::Delay: job.extended=true; job.cash-=4; job.remaining+=18; break;
-    case Secondary::Battery: job.battery=true; job.wall-=2; break;
+    case Secondary::Battery:
+        job.battery=true;
+        job.wall-=2;
+        // The crane now owns a separate supply. Release its mains contactor;
+        // a paused production line still needs a deliberate restart.
+        if(grid.feed==2)grid.feed=0;
+        break;
     case Secondary::Strip:
         job.core=seat;
         if(grid.feed==2) grid.feed=0;
@@ -81,11 +87,11 @@ void Power::switch_to(int machine) {
 }
 void Power::advance(float dt,bool battery) {
     if(dt<=0) return;
-    if(feed==1 && paid && press<pressTime) {
+    if(press_running()) {
         press=std::min(pressTime,press+dt);
         if(press>=pressTime) { goods+=2; feed=0; }
     }
-    if((feed==2||battery) && secured && !recovered) {
+    if(crane_running(battery)) {
         crane=std::min(craneTime,crane+dt);
         if(crane>=craneTime) { recovered=true; if(feed==2) feed=0; }
     }
@@ -121,7 +127,30 @@ bool power_check(std::string& result) {
     Power empty;
     empty.scrap=1; empty.switch_to(1); empty.advance(60);
     if(empty.paid||empty.scrap!=1||empty.goods) return false;
-    result="64 switches, 120s idle, 2 scrap -> 2 goods and one recovery";
+    result="emergency hoist, release mains and resume press";
+    Voyage backup;
+    backup.tick(0,{.start=true},.016f);
+    backup.crew[1].pos={-2,1.2f,3.5f};
+    backup.crew[2].zone=Zone::Wreck;
+    backup.crew[2].pos={-1,1.2f,-42.7f};
+    backup.crew[3].pos={2.6f,1.2f,-2.6f};
+    auto interact=[&](int seat){backup.tick(seat,{.use=true},.016f);};
+    auto& circuit=backup.grid;
+    interact(1);interact(2);backup.advance(4);
+    if(!circuit.crane_paused(false)||!backup.outage()||circuit.press!=4)return false;
+    interact(3);backup.advance(6);
+    if(!circuit.press_paused()||circuit.crane!=6)return false;
+    backup.crew[0].pos={2,1.2f,3.5f};
+    for(int n=0;n<2;n++)backup.tick(0,{.special=true},.016f);
+    if(!backup.job.battery||backup.job.wall!=3||circuit.feed||!circuit.crane_running(true)||
+       !backup.outage()||backup.target(3)==Act::Crane)return false;
+    backup.advance(2);interact(1);interact(3);backup.advance(12);
+    if(!circuit.press_running()||!circuit.crane_running(true)||backup.outage()||
+       circuit.crane!=20||circuit.press!=16||circuit.scrap)return false;
+    backup.advance(32);
+    if(circuit.crane_running(true)||circuit.press_running()||!circuit.recovered||
+       circuit.goods!=2||circuit.feed||backup.outage())return false;
+    result="64 switches, 120s idle, battery takeover at 6s, press resumed, both complete once";
     return true;
 }
 bool contract_check(std::string& result) {

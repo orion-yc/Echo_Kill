@@ -4,8 +4,7 @@
 
 namespace ek {
 bool Voyage::outage() const {
-    return (grid.paid&&grid.press<Power::pressTime&&grid.feed!=1) ||
-           (grid.secured&&!grid.recovered&&grid.feed!=2&&!job.battery);
+    return !job.ended&&(grid.press_paused()||grid.crane_paused(job.battery));
 }
 float Voyage::darkness() const {
     if(book.settled || job.live || job.ended) return 1.f;
@@ -51,8 +50,8 @@ void weather_hud(Font ui,const Voyage& g) {
         {945,400},17,1,RAYWHITE);
     if(g.outage()||g.book.inspected){
         DrawRectangle(942,431,314,40,{116,30,18,230});
-        const bool pressIdle=g.grid.paid&&g.grid.press<Power::pressTime&&g.grid.feed!=1;
-        const bool craneIdle=g.grid.secured&&!g.grid.recovered&&g.grid.feed!=2&&!g.job.battery;
+        const bool pressIdle=g.grid.press_paused();
+        const bool craneIdle=g.grid.crane_paused(g.job.battery);
         DrawTextEx(ui,g.book.inspected?"临检已执行，查看收工账目":
             pressIdle&&craneIdle?"生产与吊装暂停，请恢复供电":
             craneIdle?"吊机失电，等待切换供电":"生产暂停，请恢复供电",

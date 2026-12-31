@@ -59,7 +59,8 @@ foreach($file in 'boot.log','resume.log','recovery.log','audio.log','harbor.wav'
         'Interface/ui-24.png','Interface/ui-29.png','orders.png','orders-return.png','orders-inspection.png','orders-short.png',
         'trip-01.png','trip-05.png','crew-front.png','crew-back.png','crew-stride.png','crew-step.png',
         'crew-tools.png','dock-before.png','dock-after.png','day-counter.png','storm-return.png',
-        'blackout.png','inspection.png','rescue.png','ending-1.png','ending-2.png','ending-3.png','ending-4.png'){
+        'blackout.png','inspection.png','rescue.png','battery-handoff.png','battery-parallel.png',
+        'ending-1.png','ending-2.png','ending-3.png','ending-4.png'){
     Evidence "Test/$file" "$test/$file"
 }
 foreach($n in 2,3,4){

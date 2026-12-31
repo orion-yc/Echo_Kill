@@ -48,7 +48,7 @@ static void geometry(const Voyage& g,Camera3D cam,float t,int mask) {
             }
         }
     }
-    dock_model(g.grid);
+    dock_model(g);
     if(g.book.sign){
         const Color styles[]={{197,142,69,255},{84,203,169,255},{228,138,63,255},{123,111,191,255}};
         DrawCube({0,5,-.07f},3.3f,.62f,.18f,styles[g.book.sign]);

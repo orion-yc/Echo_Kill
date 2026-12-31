@@ -58,7 +58,8 @@ Act Voyage::target(int seat) const {
         return Act::Search;
     if (p.zone==Zone::Yard && gap(p.pos,{-3,1.2f,3.5f})<1.8f && grid.press<Power::pressTime)
         return Act::Press;
-    if (p.zone==Zone::Yard && gap(p.pos,{3.65f,1.2f,-2.55f})<1.8f && !grid.recovered && job.core==-1)
+    if (p.zone==Zone::Yard && gap(p.pos,{3.65f,1.2f,-2.55f})<1.8f &&
+        !grid.recovered&&!job.battery&&job.core==-1)
         return Act::Crane;
     if (p.zone==Zone::Wreck && gap(p.pos,{-2,1.2f,-42.7f})<1.75f && !grid.secured && job.core==-1)
         return Act::Cable;
