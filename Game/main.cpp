@@ -6,6 +6,7 @@
 #include "invite.hpp"
 #include "acoustics.hpp"
 #include "settings.hpp"
+#include "passage.hpp"
 #include "raylib.h"
 #include "raymath.h"
 #include "rlgl.h"
@@ -137,8 +138,9 @@ bool capture(const fs::path& dir,const char* name="view.png") {
     return varied > 200 && bytes > 0 && file.good();
 }
 
-int run(bool smoke,bool interfaceTest=false) {
-    auto data = init_storage(smoke||interfaceTest);
+int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr) {
+    bool testing=smoke||interfaceTest||passage;
+    auto data = passage?passage->data:init_storage(testing);
     if(interfaceTest) {
         data/="Interface";
         fs::create_directories(data);
@@ -147,9 +149,10 @@ int run(bool smoke,bool interfaceTest=false) {
     log << "Echo_Kill | offline | " << data << std::endl;
     if (!log) return 1;
     SetTraceLogLevel(LOG_WARNING);
-    if(!smoke&&!interfaceTest) prefs.load(data);
+    if(!testing) prefs.load(data);
+    if(passage) { prefs.quality=0;prefs.fps=0; }
     Options options;
-    SetConfigFlags(smoke||interfaceTest ? FLAG_WINDOW_HIDDEN : 0);
+    SetConfigFlags(testing ? FLAG_WINDOW_HIDDEN : 0);
     InitWindow(1280,720,"Echo_Kill");
     if (!IsWindowReady()) return 2;
     if(smoke) SetTargetFPS(60);
@@ -160,7 +163,7 @@ int run(bool smoke,bool interfaceTest=false) {
     Painter painter;
     painter.init(prefs.quality);
     Soundscape audio;
-    if(!smoke&&!interfaceTest) log<<"audio="<<audio.start()<<std::endl;
+    if(!testing) log<<"audio="<<audio.start()<<std::endl;
     for(auto program:{painter.surfaces,painter.sea,painter.sky,painter.depth})
         if(program.id==rlGetShaderIdDefault()||!IsShaderValid(program)) return 4;
     Voyage world;
@@ -302,11 +305,16 @@ int run(bool smoke,bool interfaceTest=false) {
         float t=float(GetTime());
         bool online=net.mode!=Session::Offline;
         net.poll(world);
+        if(passage) {
+            int result=passage->input(world,net,menu,entering,ledger,market,routes);
+            if(result<0) return 106;
+            if(result>0) break;
+        }
         if(online && net.mode==Session::Offline) {
-            world={}; menu=true; playing=ledger=history=chart=market=routes=false; EnableCursor();
+            world={}; menu=true; playing=ledger=history=chart=market=routes=false;if(!testing) EnableCursor();
         }
         if(net.mode==Session::Client && net.seat>=0 && viewed==0) {
-            menu=false; DisableCursor();
+            menu=false; if(!testing) DisableCursor();
         }
         viewed=std::max(net.seat,0);
         bool pending=net.mode==Session::Client && net.seat<0;
@@ -333,16 +341,18 @@ int run(bool smoke,bool interfaceTest=false) {
             for(int k=0;k<3;k++) if(IsKeyPressed(KEY_ONE+k)&&profile.start(world,k)) {
                 menu=ledger=history=writeError=false;
                 yaw=0;pitch=.39f;buyer=world.book.assignedBuyer;
-                DisableCursor();
+                if(!testing) DisableCursor();
             }
             if(available && IsKeyPressed(KEY_C)) {
                 world={}; world.book=resumed;
                 world.grid.scrap=resumed.parts; world.grid.goods=resumed.common;
                 buyer=resumed.assignedBuyer;
                 ledger=world.book.settled&&!world.book.route;
-                menu=false; history=false; yaw=0; pitch=.39f; DisableCursor();
+                menu=false; history=false; yaw=0; pitch=.39f; if(!testing) DisableCursor();
             }
-            if(IsKeyPressed(KEY_H) && net.open(27077)) { menu=false; DisableCursor(); }
+            if(IsKeyPressed(KEY_H) && net.open(passage?passage->port:27077,passage!=nullptr)) {
+                menu=false;if(!testing)DisableCursor();
+            }
             if(IsKeyPressed(KEY_J)) {
                 entering=true;ip.clear();
                 while(GetCharPressed()){}
@@ -368,7 +378,7 @@ int run(bool smoke,bool interfaceTest=false) {
             if(pending) { net.leave(); continue; }
             if(menu) break;
             menu=true;
-            EnableCursor();
+            if(!testing) EnableCursor();
         }
         if (menu && online && IsKeyPressed(KEY_L)) {
             net.leave(); world={}; viewed=0; yaw=0; playing=pending=false;
@@ -384,13 +394,13 @@ int run(bool smoke,bool interfaceTest=false) {
                 if(ip.starts_with("R")){
                     if(broker.empty()) net.notice="未设置中继地址";
                     else net.relay(broker,27078,ip);
-                } else net.join(ip.empty()?"127.0.0.1":ip,27077);
+                } else net.join(ip.empty()?"127.0.0.1":ip,passage?passage->port:27077);
                 if(net.mode==Session::Client) lastRoom=ip.empty()?"127.0.0.1":ip;
                 continue;
             }
         } else if(menu && !pending && (IsKeyPressed(KEY_ENTER)||(smoke && frame==4))) {
             menu=false;
-            if(!smoke&&!interfaceTest) DisableCursor();
+            if(!testing) DisableCursor();
         }
         if(!menu) playing=true;
         if (smoke && frame>=8) {
@@ -506,7 +516,7 @@ int run(bool smoke,bool interfaceTest=false) {
                 world.possess(i);
                 yaw=world.crew[0].heading;
             }
-            auto d=GetMouseDelta();
+            auto d=testing?Vector2{}:GetMouseDelta();
             yaw+=d.x*.00003f*prefs.sensitivity;
             pitch=std::clamp(pitch+d.y*.000028f*prefs.sensitivity,-.3f,1.13f);
             if(world.job.ended && viewed==0 && IsKeyPressed(KEY_R)) {
@@ -534,7 +544,7 @@ int run(bool smoke,bool interfaceTest=false) {
             if(world.book.route==2) cam={{-24+sinf(t*.18f)*4,13,29},{4,5,-6},{0,1,0},48,CAMERA_PERSPECTIVE};
             if(world.book.route==3) cam={{-10,3.6f,-16},{-3,1,-12},{0,1,0},48,CAMERA_PERSPECTIVE};
         }
-        if(!smoke) audio.listen(world,viewed,yaw,prefs.sound,menu||world.council.paused(net.present));
+        if(!testing) audio.listen(world,viewed,yaw,prefs.sound,menu||world.council.paused(net.present));
         if(!menu&&!ledger&&!chart&&!world.book.route&&!world.council.paused(net.present)){
             float amount=me.driving?.09f*world.rainfall()+.005f*fabsf(world.speed):me.walking?.037f:0;
             cam.target.y+=amount*prefs.shake*.01f*sinf(t*(me.driving?3.5f:me.running?14.f:9.4f));
@@ -688,6 +698,10 @@ int run(bool smoke,bool interfaceTest=false) {
             }
         }
         if (smoke && frame==6) captured=capture(data);
+        if(passage&&passage->doneAt>0&&frame!=world.book.day) {
+            if(!capture(data,TextFormat("day-%d.png",world.book.day))) return 107;
+            frame=world.book.day;
+        }
         if(interfaceTest&&step%2&&step>=31&&step<=41)
             capture(data,TextFormat("ui-%d.png",step/2));
         if (smoke && frame>=8)
@@ -781,6 +795,10 @@ int run(bool smoke,bool interfaceTest=false) {
 }
 int main(int argc,char** argv) {
     try {
+        if(argc==6&&std::string(argv[1])=="--passage"){
+            ek::Passage run(std::stoi(argv[2]),std::stoi(argv[3]),std::stoi(argv[4]),std::stoi(argv[5]));
+            return ek::run(false,false,&run);
+        }
         if(argc==2&&std::string(argv[1])=="--interface-test") return ek::run(false,true);
         if(argc==2&&std::string(argv[1])=="--settings-write") return ek::preferences_test(false);
         if(argc==2&&std::string(argv[1])=="--settings-read") return ek::preferences_test(true);

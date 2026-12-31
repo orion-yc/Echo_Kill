@@ -1,0 +1,17 @@
+#pragma once
+#include "session.hpp"
+#include "portable.hpp"
+#include <fstream>
+namespace ek {
+// Drives only keyboard input, reading the same snapshots as a local player.
+struct Passage {
+    int week,count,index,port;
+    fs::path data;
+    std::ofstream log;
+    int prior=0,logged=0,entered=0,nextReport=105;
+    double lastPress=-1,start=0,settledAt=0,doneAt=0;
+    bool pressSeen=false,craneSeen=false,atSea=false;
+    Passage(int w,int n,int id,int tcp);
+    int input(const Voyage& g,const Session& net,bool menu,bool entering,bool ledger,bool market,bool routes);
+};
+}

@@ -22,6 +22,8 @@
 | 复测已有程序 | `.\Scripts\Test.ps1 -NoBuild -Version Dev` |
 | 设备混音与跨楼层衰减 | `.\Scripts\TestAudio.ps1 -NoBuild` |
 | 1080p 设置和首单按键回放 | `.\Scripts\TestUI.ps1 -NoBuild` |
+| 三次独立启动完成单机 21 天 | `.\Scripts\TestPassage.ps1 -NoBuild` |
+| 四个独立进程完成三周、切电、终局 | `.\Scripts\TestPassage.ps1 -NoBuild -Players 4` |
 | 双进程房主与好友测试 | `.\Scripts\TestRoom.ps1` |
 | 加入独立回环中继做三进程测试 | `.\Scripts\TestRoom.ps1 -Relay` |
 | 全量打包并从中文路径两次启动 | `.\Scripts\Package.ps1 -Version Dev` |
