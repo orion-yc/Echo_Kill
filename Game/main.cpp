@@ -184,9 +184,16 @@ bool capture(const fs::path& dir,const char* name="view.png") {
 }
 
 int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance* perf=nullptr,
-        bool retryTest=false,int refusedPort=0) {
-    bool testing=smoke||interfaceTest||passage||perf||retryTest||refusedPort;
+        bool retryTest=false,int refusedPort=0,bool menuTest=false) {
+    bool testing=smoke||interfaceTest||passage||perf||retryTest||refusedPort||menuTest;
     auto data = perf?perf->dir:passage?passage->data:init_storage(testing);
+    if(menuTest){
+        auto saved=data/"Interface"/"campaign.ek";
+        data/="Title";
+        fs::create_directories(data);
+        fs::copy_file(saved,data/"campaign.ek",fs::copy_options::overwrite_existing);
+        if(!prefs.bind(Chart,KEY_C))return 166;
+    }
     if(refusedPort){
         data/="RefusalUI";
         fs::create_directories(data);
@@ -274,6 +281,7 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
     std::string lastRoom,requestedRoom;
     bool menu=!perf;
     bool playing=false;
+    int pendingStart=0;
     bool ledger=false;
     int buyer=0;
     float yaw=0,pitch=.39f;
@@ -377,6 +385,9 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
         KEY_ENTER,KEY_M,KEY_TAB,KEY_TAB,KEY_ESCAPE,KEY_B,KEY_M,KEY_ESCAPE,KEY_ESCAPE,
         KEY_C,KEY_M,KEY_TAB,KEY_ESCAPE,KEY_ESCAPE,KEY_ESCAPE,KEY_F9,KEY_TAB,0};
     const int saveSequence[]={0,KEY_C,KEY_THREE,KEY_ENTER,0,KEY_E,KEY_ESCAPE,KEY_F8,KEY_C,0};
+    const int titleSequence[]={0,KEY_ENTER,KEY_ESCAPE,KEY_H,KEY_ESCAPE,KEY_ENTER,KEY_F7,KEY_ESCAPE,KEY_C,
+        KEY_N,KEY_THREE,KEY_B,KEY_ESCAPE,KEY_ONE,KEY_ENTER,KEY_B,
+        KEY_ESCAPE,KEY_ESCAPE,KEY_C,0};
     const int refusal[]={0,KEY_ENTER,KEY_B,KEY_THREE,KEY_B,KEY_ESCAPE,KEY_G,0,KEY_J,
         KEY_ENTER,0,KEY_ENTER,KEY_B,KEY_ENTER,0};
     int step=0,prior=0;
@@ -386,7 +397,12 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
         // Transitions which skip EndDrawing must still consume the last key edge.
         if(poll) PollInputEvents();
         poll=true;
-        if(refusedPort){
+        // On a subsequent test run the previous recording may still be saved.
+        if((interfaceTest||refusedPort)&&pendingStart){
+            if(prior)PlayAutomationEvent({0,1,{prior}});
+            prior=KEY_F7;
+            PlayAutomationEvent({0,2,{prior}});
+        }else if(refusedPort){
             if(prior)PlayAutomationEvent({0,1,{prior}});
             prior=0;
             if(step>=int(std::size(refusal)*2))break;
@@ -403,10 +419,10 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
                 if(prior)PlayAutomationEvent({0,2,{prior}});
                 ++step;
             }
-        }else if(interfaceTest||retryTest){
+        }else if(interfaceTest||retryTest||menuTest){
             if(prior) PlayAutomationEvent({0,1,{prior}});
-            if(step>=int((retryTest?std::size(saveSequence):std::size(sequence))*2)) break;
-            prior=step%2?0:(retryTest?saveSequence:sequence)[step/2];
+            if(step>=int((menuTest?std::size(titleSequence):retryTest?std::size(saveSequence):std::size(sequence))*2)) break;
+            prior=step%2?0:(menuTest?titleSequence:retryTest?saveSequence:sequence)[step/2];
             if(prior) PlayAutomationEvent({0,2,{prior}});
             if(prior==KEY_B) PlayAutomationEvent({0,1,{prior}});
             if(prior) log<<step/2<<" key="<<prior<<" menu="<<menu<<" book="<<ledger<<" D="<<world.book.day<<std::endl;
@@ -450,7 +466,7 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
         }
         viewed=std::max(net.seat,0);
         bool pending=net.mode==Session::Client && net.seat<0;
-        if(menu&&!pending&&!entering&&!smoke&&!options.open&&tapped(KEY_F9)) options.show(prefs);
+        if(menu&&!pending&&!pendingStart&&!entering&&!smoke&&!options.open&&tapped(KEY_F9)) options.show(prefs);
         if(options.open) {
             int quality=prefs.quality;
             if(options.input(prefs,data)){
@@ -471,14 +487,38 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
         }
         if(writeError&&net.mode!=Session::Client&&!entering&&tapped(KEY_F8))saveWorld();
         bool previouslyEntering=entering;
+        const bool fromMenu=menu;
+        int launch=0;
         if (menu && !pending && !entering && !smoke && !online) {
-            for(int k=0;k<3;k++) if(tapped(KEY_ONE+k)&&profile.start(world,k)) {
+            if(pendingStart) {
+                if(tapped(KEY_ESCAPE)){pendingStart=0;continue;}
+                if(tapped(KEY_F7)) {launch=pendingStart;pendingStart=0;}
+                else if(tapped(KEY_C))pendingStart=0;
+            }else {
+                if(profile.sign)for(int k=0;k<3;k++)if(tapped(KEY_ONE+k))launch=KEY_ONE+k;
+                if(tapped(KEY_H))launch=KEY_H;
+                if(tapped(KEY_G))launch=KEY_G;
+                if(tapped(KEY_ENTER)&&!playing)launch=KEY_ENTER;
+                if(launch==KEY_G&&broker.empty()){
+                    net.notice="请先在玩家目录的 relay.txt 填写中继地址";
+                    launch=0;
+                }
+                const bool newWorld=launch&&(!playing||(launch>=KEY_ONE&&launch<=KEY_THREE));
+                if(newWorld&&writeError)launch=0;
+                else if(newWorld&&(available||playing)){
+                    pendingStart=launch;
+                    launch=0;
+                }
+            }
+            if(launch>=KEY_ONE&&launch<=KEY_THREE&&profile.start(world,launch-KEY_ONE)) {
                 journal.reset();
                 menu=ledger=history=writeError=false;
                 yaw=0;pitch=.39f;buyer=world.book.assignedBuyer;
                 if(!testing) DisableCursor();
             }
-            if(available && tapped(KEY_C)) {
+            if(!playing&&profile.sign&&(launch==KEY_ENTER||launch==KEY_H||launch==KEY_G))
+                profile.start(world,0);
+            if(available&&!pendingStart&&!launch&&!writeError&&tapped(KEY_C)) {
                 journal.reset();
                 writeError=false;
                 world={}; world.book=resumed;
@@ -488,19 +528,20 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
                 ledger=world.book.settled&&!world.book.route;
                 menu=false; history=false; yaw=0; pitch=.39f; if(!testing) DisableCursor();
             }
-            if(tapped(KEY_H) && net.open(passage?passage->port:27077,passage!=nullptr)) {
+            if(launch==KEY_H && net.open(passage?passage->port:27077,passage!=nullptr)) {
                 if(!playing)journal.reset();
                 menu=false;if(!testing)DisableCursor();
             }
-            if(tapped(KEY_J)) {
+            if(menu&&!pendingStart&&!launch&&!writeError&&tapped(KEY_J)) {
                 entering=true;ip.clear();
                 while(GetCharPressed()){}
             }
-            if(tapped(KEY_G)) {
-                if(broker.empty()) net.notice="请先在玩家目录的 relay.txt 填写中继地址";
-                else if(net.relay(broker,relayPort)) { if(!playing)journal.reset();menu=false;if(!testing)DisableCursor(); }
+            if(launch==KEY_G&&net.relay(broker,relayPort)) {
+                if(!playing)journal.reset();
+                menu=false;
+                if(!testing)DisableCursor();
             }
-            if(tapped(KEY_U)&&!lastRoom.empty()) {
+            if(menu&&!entering&&!pendingStart&&!launch&&!writeError&&tapped(KEY_U)&&!lastRoom.empty()) {
                 if(lastRoom.starts_with("R")) net.relay(broker,relayPort,lastRoom);
                 else net.join(lastRoom,passage?passage->port:27077);
                 continue;
@@ -535,7 +576,8 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
                 if(net.mode==Session::Client)requestedRoom=ip.empty()?"127.0.0.1":ip;
                 continue;
             }
-        } else if(menu && !pending && (tapped(KEY_ENTER)||(smoke && frame==4))) {
+        } else if(menu&&!pending&&!pendingStart&&
+             (launch==KEY_ENTER||(playing&&tapped(KEY_ENTER))||(smoke&&frame==4))) {
             if(!playing&&net.mode==Session::Offline)journal.reset();
             menu=false;
             if(!testing) DisableCursor();
@@ -574,14 +616,14 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
                 saveWorld();
             }
         };
-        if(!menu && !smoke && !market&&!routes&&!world.job.live && tapped(prefs.keys[Chart])) {
+        if(!fromMenu&&!menu && !smoke && !market&&!routes&&!world.job.live && tapped(prefs.keys[Chart])) {
             chart=!chart;
             batch=history&&trace(world.book,historyDay).code?historyDay:chart_record(world.book,ledger);
         }
         if(menu || world.job.ended) chart=false;
         if(world.job.live || world.job.ended || world.book.route) ledger=false;
         else if(!menu && world.book.failure) ledger=true;
-        else if(!menu&&!market&&!routes&&!chart&&tapped(prefs.keys[Book])) { ledger=!ledger; history=false; }
+        else if(!fromMenu&&!menu&&!market&&!routes&&!chart&&tapped(prefs.keys[Book])) { ledger=!ledger; history=false; }
         if(routes) {
             if(!viewed&&!world.council.paused(net.present))
                 for(int i=1;i<=3;++i) if(tapped(KEY_ZERO+i)) world.book.rescue_plan(i);
@@ -659,7 +701,7 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
                 if(!writeError && tapped(KEY_N)) world.tomorrow();
             }
             buyer=book.assignedBuyer;
-        } else if(!menu && !smoke) {
+        } else if(!menu && !smoke&&!fromMenu) {
             if(world.job.phase && viewed==0) {
                 for(int i=1;i<=3;i++) if(tapped(KEY_ZERO+i)) world.decision(i);
             }
@@ -711,7 +753,21 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
             DrawTextEx(ui,display.c_str(),{x,y},size,2,c);
         };
         const Color amber{255,167,69,255};
-        if(menu) {
+        if(menu&&pendingStart){
+            DrawRectangle(0,0,1280,720,{4,13,17,174});
+            DrawRectangle(225,151,830,417,{12,28,35,250});
+            DrawRectangle(225,151,830,5,amber);
+            const char* destination=pendingStart==KEY_H?"新建局域网房间":pendingStart==KEY_G?"新建中继房间":
+                pendingStart==KEY_TWO?"新航程  /  孤岛":pendingStart==KEY_THREE?"新航程  /  病船":"新航程  /  七号泊位";
+            label(destination,272,199,30,amber);
+            if(available)label(TextFormat("上次收工    第 %d 夜     %d 港币     堤防 %d / 9",resumed.day,
+                resumed.cash,resumed.wall),272,275,23,RAYWHITE);
+            label(playing?"将放弃本次未保存的操作，新航程首次收工会替换当前存档。":
+                  "新航程首次收工会替换当前存档。",272,340,21,RAYWHITE);
+            label("ESC    返回菜单",272,435,20,amber);
+            if(available) label("C    读取上次收工",540,435,20,amber);
+            label("F7     确认从第一天开始",272,502,20,{171,192,194,255});
+        } else if(menu) {
             DrawRectangleGradientH(0,0,900,720,{6,15,19,248},{6,15,19,0});
             DrawRectangle(78,180,42,4,amber);
             label("SECTOR   07    /    DRY DOCK",78,201,18,amber);
@@ -874,6 +930,18 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
             fs::rename(data/"Backups",data/"obstruction.txt");
             log<<"vote retained on disk while route=3 stage=1 pending"<<std::endl;
         }
+        if(menuTest&&(step==3||step==7||step==13||step==27||step==31||step==37)) {
+            Ledger disk;
+            if(!restore_book(data,disk)||disk.day!=4||disk.cash!=47)return 161;
+            log<<"pause check "<<step/2<<" menu="<<menu<<" ledger="<<ledger<<" day="<<world.book.day
+               <<" buyer="<<world.book.assignedBuyer<<" disk="<<disk.day<<std::endl;
+            if((step==3||step==7)&&(!menu||pendingStart!=(step==3?KEY_ENTER:KEY_H)||
+               net.mode!=Session::Offline||!capture(data,step==3?"new.png":"host.png")))return 165;
+            if(step==13&&(menu||!playing||world.book.day!=1||world.book.cash!=8||pendingStart))return 167;
+            if(step==27&&(!menu||world.book.day!=5||world.book.assignedBuyer!=2))return 162;
+            if(step==31&&(menu||!ledger||world.book.day!=5||world.book.assignedBuyer!=2))return 163;
+            if(step==37&&(menu||!ledger||chart||world.book.day!=4||world.book.cash!=47))return 164;
+        }
         if(retryTest&&step==15){
             Ledger disk;
             log<<"F8 pending="<<writeError<<" paused="<<menu<<std::endl;
@@ -928,6 +996,10 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
         if(writeError||!world.book.settled||world.book.cash!=16||world.book.parts!=3||
            !restore_book(data,disk)||disk.receipts!=world.book.receipts||disk.ordered!=2)return 150;
         log<<"resumed and sold to buyer 2, day=1 cash=16 parts=3 PASS"<<std::endl;
+    }
+    if(menuTest){
+        if(menu||!ledger||chart||world.book.day!=4||world.book.cash!=47)return 168;
+        log<<"new and host prompts, F7 before first settlement, D5 pause, C restored D4 cash=47 PASS"<<std::endl;
     }
     if(passage&&passage->week==3&&!passage->index){
         Ledger saved;
@@ -1178,6 +1250,7 @@ int main(int argc,char** argv) {
             return ek::run(false,false,&run);
         }
         if(argc==2&&std::string(argv[1])=="--interface-test") return ek::run(false,true);
+        if(argc==2&&std::string(argv[1])=="--menu-test") return ek::run(false,false,nullptr,nullptr,false,0,true);
         if(argc==2&&std::string(argv[1])=="--save-ui-test") return ek::run(false,false,nullptr,nullptr,true);
         if(argc==3&&std::string(argv[1])=="--refusal-ui-test"){
             int port=std::stoi(argv[2]);

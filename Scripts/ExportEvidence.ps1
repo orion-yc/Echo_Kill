@@ -63,6 +63,11 @@ if($SourceCheck){
     }
 }
 $test="$stage/UserData/Test"
+if($log.Contains('D5 pause, C restored D4 cash=47 PASS')){
+    foreach($file in 'boot.log','new.png','host.png','campaign.ek'){
+        Evidence "Test/Title/$file" "$test/Title/$file"
+    }
+}
 if($log.Contains('D14 reload -> D15 debt -3 -> D8 cash=81 PASS')){
     foreach($file in 'debt-loss.png','rush-loss.png','Cycle/Credit/campaign.ek','Cycle/Credit/Rush/campaign.ek'){
         Evidence "Test/$file" "$test/$file"
