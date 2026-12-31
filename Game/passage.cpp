@@ -2,8 +2,8 @@
 #include <cmath>
 
 namespace ek {
-Passage::Passage(int w,int n,int id,int tcp):week(w),count(n),index(id),port(tcp){
-    if(w<1||w>3||n<1||n>4||id<0||id>=n||tcp<32000||tcp>48000)
+Passage::Passage(int w,int n,int id,int tcp,int ending):week(w),count(n),index(id),port(tcp),plan(ending){
+    if(w<1||w>3||n<1||n>4||id<0||id>=n||tcp<32000||tcp>48000||plan<1||plan>4)
         throw std::invalid_argument("passage");
     data=init_storage(true)/("Passage-"+std::to_string(n)+"-"+std::to_string(tcp))/std::to_string(id);
     fs::create_directories(data);
@@ -23,7 +23,7 @@ int Passage::input(const Voyage& g,const Session& net,bool menu,bool entering,bo
     const unsigned all=(1u<<count)-1;
     const int seat=net.seat;
     auto& b=g.book;
-    const int d=b.day;
+    const int d=b.day,route=plan==4?3:plan;
     auto key=[&](int code,bool continuous=false) {
         if(prior&&(!continuous||code!=prior)){
             PlayAutomationEvent({0,1,{prior}});
@@ -41,7 +41,7 @@ int Passage::input(const Voyage& g,const Session& net,bool menu,bool entering,bo
     auto fail=[&](const char* what){
         auto pos=g.crew[seat<0?0:seat].pos;
         log<<"FAIL "<<what<<" seat="<<seat<<" day="<<d<<" mask="<<net.present
-           <<" position="<<pos.x<<","<<pos.z
+           <<" position="<<pos.x<<","<<pos.y<<","<<pos.z<<" route="<<b.route<<" stage="<<b.stage
            <<" vote="<<g.council.ready<<" menu="<<menu<<" ledger="<<ledger
            <<" press="<<g.grid.press<<" crane="<<g.grid.crane<<" status="<<net.notice<<std::endl;
         return -1;
@@ -138,8 +138,9 @@ int Passage::input(const Voyage& g,const Session& net,bool menu,bool entering,bo
     if((d==week*7&&week<3&&b.settled)||b.stage==3) {
         if(!doneAt) {
             doneAt=now;
-            log<<"finish route="<<b.route<<" stage="<<b.stage<<" mask="<<net.present<<" time="<<now-start<<std::endl;
-            if(week==3&&b.route!=2) return fail("wrong ending");
+            log<<"finish route="<<b.route<<" stage="<<b.stage<<" mask="<<net.present
+               <<" witness="<<b.witness<<" time="<<now-start<<std::endl;
+            if(week==3&&(b.route!=route||b.witness!=(plan==3)))return fail("wrong ending");
         }
         if(now-doneAt>(host?1.2:2.6)) return 1;
         return key(0);
@@ -194,7 +195,37 @@ int Passage::input(const Voyage& g,const Session& net,bool menu,bool entering,bo
     doneAt=0;
     if(b.route){
         if(!host) return key(0);
-        if(g.at_goal(seat)) return key(KEY_E);
+        if(g.at_goal(seat)){
+            const int action=plan==4&&b.stage==1?KEY_F:KEY_E;
+            if(lastStage!=b.stage){
+                log<<"station "<<b.stage+1<<" key="<<char(action)<<" x="<<p.x<<" y="<<p.y<<" z="<<p.z<<std::endl;
+                lastStage=b.stage;
+            }
+            return key(action);
+        }
+        if(b.route==3){
+            if(!b.stage)return key(KEY_S,true);
+            if(b.stage==1)return key(KEY_D,true);
+            return key(p.x>.25f?KEY_A:KEY_W,true);
+        }
+        if(b.route==1){
+            if(g.lift.moving())return key(0);
+            if(p.y<1.5f||(b.stage==1&&p.y<6.f)){
+                // Approach both landings through the clear aisle facing the lift.
+                if(p.z>-.95f)return key(KEY_W,true);
+                if(p.x<9.55f)return key(KEY_D,true);
+                if(p.x>9.85f)return key(KEY_A,true);
+                if(p.z>-2.8f)return key(KEY_W,true);
+                return key(KEY_E);
+            }
+            if(!b.stage){
+                if(p.z<-1.2f)return key(KEY_S,true);
+                return key(p.x<13.35f?KEY_D:KEY_S,true);
+            }
+            if(b.stage==1)return key(KEY_D,true);
+            if(p.z<0.f)return key(KEY_S,true);
+            return key(p.x>10.45f?KEY_A:KEY_S,true);
+        }
         if(!b.stage){
             if(p.z>-1.92f) return key(KEY_W,true);
             return key(KEY_D,true);
@@ -210,15 +241,15 @@ int Passage::input(const Voyage& g,const Session& net,bool menu,bool entering,bo
         return key(!b.extension?KEY_FOUR:KEY_FIVE);
     }
     if(market) return key(KEY_Y);
-    if(host&&(d==15||d==16)&&b.assisted!=d){
+    if(host&&plan!=1&&(d==15||d==16||(route==3&&(d==18||d==19)))&&b.assisted!=d){
         if(!routes) return key(KEY_K);
-        return key(KEY_TWO);
+        return key(route==3&&d!=18?KEY_THREE:KEY_TWO);
     }
     if(routes) return key(KEY_K);
     if(!ledger) return key(KEY_B);
     const int orders[]={2,0,2,0,0,2,0};
-    const int desired=b.final_vote()?1:orders[(d-1)%7];
-    if(b.final_vote()&&!(b.routes()&2))return fail("shipyard locked");
+    const int desired=b.final_vote()?route-1:orders[(d-1)%7];
+    if(b.final_vote()&&!(b.routes()&(1u<<desired)))return fail("ending locked");
     if(d==21&&!b.worked&&controller(2,all)==seat&&b.jobs[2]!=Work::Refine) return key(KEY_F3);
     if(g.council.votes[seat]!=desired) return key(KEY_ONE+desired);
     if(!solo&&!(g.council.ready&(1u<<seat))) return key(KEY_SPACE);

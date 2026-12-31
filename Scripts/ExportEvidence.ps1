@@ -139,6 +139,20 @@ foreach($n in 1..4) {
         }
     }
 }
+if($log.Contains('VerifiedEnding ')){
+    if(!$log.Contains('PASS four independent solo endings including both witness outcomes')){
+        throw 'Missing complete ending matrix'
+    }
+    foreach($branch in 'Harbor','Shipyard','TakeWitness','LeaveWitness'){
+        $id=[regex]::Match($log,"VerifiedEnding $branch (Passage-1-\d+)").Groups[1].Value
+        if(!$id){throw "Missing $branch voyage"}
+        foreach($file in 'week-1.log','week-2.log','week-3.log','day-8.png','day-21.png',
+            'Voyages/week-1.csv','Voyages/week-2.csv','Voyages/week-3.csv','campaign.ek','collection.txt','boot.log'){
+            $name="$id/0/$file"
+            if(!$files.Contains($name)){Evidence $name "$test/$name"}
+        }
+    }
+}
 $summary=[regex]::Match($log,'report-[0-9]{8}-[0-9]{6}\.txt').Value
 if($PerformanceRun){
     if($summary -and $summary -ne "report-$PerformanceRun.txt"){

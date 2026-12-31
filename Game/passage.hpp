@@ -5,7 +5,7 @@
 namespace ek {
 // Drives only keyboard input, reading the same snapshots as a local player.
 struct Passage {
-    int week,count,index,port;
+    int week,count,index,port,plan;
     fs::path data;
     std::ofstream log;
     int prior=0,logged=0,entered=0,nextReport=105;
@@ -17,7 +17,8 @@ struct Passage {
     double lostAt=0;
     float previousZ=0,previousPress=0;
     int previousCash=0,previousParts=0,previousWall=0;
-    Passage(int w,int n,int id,int tcp);
+    int lastStage=-1;
+    Passage(int w,int n,int id,int tcp,int ending=2);
     int input(const Voyage& g,const Session& net,bool menu,bool entering,bool ledger,bool market,bool routes,
               const std::string& address);
 };

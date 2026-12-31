@@ -43,6 +43,18 @@ if($Campaigns) {
         }
     }
     'PASS 210 daily records across 10 participants' | Add-Content -LiteralPath $record
+    # Separate new voyages: their funding choices and D21 cash differ by design.
+    foreach($branch in 'Harbor','TakeWitness','LeaveWitness'){
+        Check-Run TestPassage @{Players=1;Ending=$branch}
+    }
+    $cases=[IO.File]::ReadAllText($record)
+    $ends=@{}
+    foreach($branch in 'Harbor','Shipyard','TakeWitness','LeaveWitness'){
+        $proof=[regex]::Match($cases,"VerifiedEnding $branch (Passage-1-\d+)")
+        if(!$proof.Success){throw "Incomplete solo campaign $branch"}
+        $ends.Add($proof.Groups[1].Value,$branch)
+    }
+    'PASS four independent solo endings including both witness outcomes' | Add-Content -LiteralPath $record
 }
 if($Performance) { Check-Run TestPerformance }
 if((Get-FileHash -LiteralPath $exe).Hash -cne $binary) {throw 'EXE changed during regression'}

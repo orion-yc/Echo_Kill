@@ -857,6 +857,16 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
         }
         if (smoke && ++frame>=8+int(shots.size())) break;
     }
+    if(passage&&passage->week==3&&!passage->index){
+        Ledger saved;
+        Profile collection;
+        if(writeError||!restore_book(data,saved)||saved.day!=21||saved.stage!=3||
+           saved.route!=world.book.route||saved.witness!=world.book.witness||
+           saved.receipts!=world.book.receipts||!collection.load(data)||collection.sign!=saved.route||
+           !(collection.codex&(1<<(saved.route-1)))||(saved.witness&&!(collection.codex&32)))return 138;
+        log<<"verified saved ending route="<<saved.route<<" witness="<<saved.witness
+           <<" sign="<<collection.sign<<" codex="<<collection.codex<<std::endl;
+    }
     if(retryTest){
         if(menu||ledger||world.book.route!=3||world.book.stage!=1||world.book.cash!=resumed.cash)return 123;
         log<<"continued route=3 stage=1 cash="<<world.book.cash<<" PASS"<<std::endl;
@@ -1052,8 +1062,9 @@ int main(int argc,char** argv) {
             return ek::run(false,false,nullptr,&perf);
         }
         if(argc==3&&std::string(argv[1])=="--performance-peer") return ek::performance_client(std::stoi(argv[2]));
-        if(argc==6&&std::string(argv[1])=="--passage"){
-            ek::Passage run(std::stoi(argv[2]),std::stoi(argv[3]),std::stoi(argv[4]),std::stoi(argv[5]));
+        if((argc==6||argc==7)&&std::string(argv[1])=="--passage"){
+            ek::Passage run(std::stoi(argv[2]),std::stoi(argv[3]),std::stoi(argv[4]),std::stoi(argv[5]),
+                argc==7?std::stoi(argv[6]):2);
             return ek::run(false,false,&run);
         }
         if(argc==2&&std::string(argv[1])=="--interface-test") return ek::run(false,true);

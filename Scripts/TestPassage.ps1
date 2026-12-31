@@ -1,7 +1,11 @@
 param([ValidatePattern('^[A-Za-z0-9_-]+$')][string]$Version='Dev',
     [ValidateSet(1,2,3,4)][int]$Players=1,[switch]$NoBuild,
+    [ValidateSet('Harbor','Shipyard','TakeWitness','LeaveWitness')][string]$Ending='Shipyard',
     [ValidateRange(1,3)][int]$FromWeek=1,[int]$Port=0)
 . "$PSScriptRoot/Environment.ps1"
+$plan=@{Harbor=1;Shipyard=2;TakeWitness=3;LeaveWitness=4}[$Ending]
+$route=[Math]::Min(3,$plan)
+$witness=[int]($plan -eq 3)
 if (!$NoBuild) { & "$PSScriptRoot/Build.ps1" -Version $Version }
 $exe=Join-Path $buildRoot "$Version/Echo_Kill.exe"
 if(!$Port) { $Port=Get-Random -Minimum 32400 -Maximum 47000 }
@@ -25,7 +29,7 @@ foreach($week in $FromWeek..3){
         if($n -eq 150){throw 'Campaign broker not ready'}
     }
     foreach($i in 0..($Players-1)){
-        $procs+=Start-Process -FilePath $exe -ArgumentList '--passage',$week,$Players,$i,$Port -WorkingDirectory $localTemp -WindowStyle Hidden -PassThru
+        $procs+=Start-Process -FilePath $exe -ArgumentList '--passage',$week,$Players,$i,$Port,$plan -WorkingDirectory $localTemp -WindowStyle Hidden -PassThru
         if(!$i -and $Players -gt 1) {
             $hostLog="$base/0/week-$week.log"
             for($n=0;$n -lt 200;$n++) {
@@ -64,8 +68,22 @@ foreach($week in $FromWeek..3){
             if($line -cne $records[$night] -or [double]$entry.day_s -le 0 -or
                [int]$entry.seat -ne 1+$seats[-1]){throw "Journal disagrees: $i week $week $line"}
         }
-        if($week -eq 3 -and !($diary | Where-Object {$_.event -eq 'ending' -and $_.ending -eq '2'})){
-            throw "Missing journal ending: $i"
+        if($week -eq 3){
+            $final=@($diary | Where-Object event -eq 'ending')
+            if($final.Count -ne 1 -or $final[0].day -ne '21' -or $final[0].stage -ne '3' -or
+               $final[0].ending -ne [string]$route -or
+               !($lines -match "^finish route=$route stage=3 mask=\d+ witness=$witness ")){
+                throw "Wrong final record: $Ending, client $i"
+            }
+            if(!$i){
+                $actions=@($lines -match '^station ')
+                $second=if($plan -eq 4){'F'}else{'E'}
+                if($actions.Count -ne 3 -or $actions[0] -notmatch '^station 1 key=E ' -or
+                   $actions[1] -notmatch "^station 2 key=$second " -or $actions[2] -notmatch '^station 3 key=E '){
+                    throw "Missing station actions: $Ending"
+                }
+                $actions
+            }
         }
         if($Players -eq 2 -and $week -eq 2) {
             if($i){
@@ -100,4 +118,9 @@ foreach($week in $FromWeek..3){
         if($pairs -ne (1+[int]($week -eq 2))){throw "Unexpected number of relay connections: $pairs"}
     }
 }
-Write-Host "PASS $Players instances; 21 receipts per seat, 2 restarts, shipyard ending; in-game journals verified"
+if($FromWeek -eq 1){
+    Write-Host "VerifiedEnding $Ending Passage-$Players-$Port"
+    Write-Host "PASS $Players instances; 21 receipts per seat, 2 restarts, $Ending ending; in-game journals verified"
+}else{
+    Write-Host "PASS $Players instances; weeks $FromWeek to 3 only, $Ending ending"
+}
