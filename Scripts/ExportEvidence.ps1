@@ -2,6 +2,7 @@ param([Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9_-]+$')][string]$Versio
     [Parameter(Mandatory)][ValidatePattern('^[0-9]{8}-[0-9]{6}$')][string]$Run,
     [ValidatePattern('^[0-9]{8}-[0-9]{6}$')][string]$PerformanceRun,
     [ValidatePattern('^SourceCheck-[a-f0-9]{8}$')][string]$SourceCheck,
+    [switch]$AutomatedOnly,
     [Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9_-]+$')][string]$Extracted)
 . "$PSScriptRoot/Environment.ps1"
 $stage=Join-Path $buildRoot $Version
@@ -14,6 +15,16 @@ function Evidence([string]$name,[string]$path){
         throw "Invalid evidence: $path"
     }
     $files.Add($name,$item.FullName)
+}
+function Assert-RestoredReceipt($saved,$restored,[string]$session){
+    if($saved.event -cne 'close' -or $restored.event -cne 'resume'){
+        throw "Missing close or resume in $session"
+    }
+    foreach($field in 'day','seat','buyer','paid','cash','parts','common','refined','wall','heat'){
+        if($saved.$field -notmatch '^-?\d+$' -or $saved.$field -cne $restored.$field){
+            throw "Reopened receipt differs in ${session}: $field"
+        }
+    }
 }
 $exe=(Get-FileHash -LiteralPath "$stage/Echo_Kill.exe").Hash
 $log=[IO.File]::ReadAllText($reg)
@@ -91,8 +102,18 @@ foreach($n in 1..4) {
         }
     }
     foreach($i in 0..($n-1)){
+        $lastClose=$null
         foreach($week in 1..3){
-            Evidence "$id/$i/Voyages/week-$week.csv" "$test/$id/$i/Voyages/week-$week.csv"
+            $csv="$id/$i/Voyages/week-$week.csv"
+            Evidence $csv "$test/$csv"
+            # Only the host loads the save. A peer may join after the next dawn.
+            if($i -eq 0){
+                $rows=@(Import-Csv -LiteralPath "$test/$csv")
+                $sales=@($rows | Where-Object event -eq 'close')
+                if($sales.Count -ne 7 -or $sales[-1].day -ne [string]($week*7)){throw "Incomplete week: $csv"}
+                if($week -gt 1){Assert-RestoredReceipt $lastClose $rows[0] $csv}
+                $lastClose=$sales[-1]
+            }
         }
         foreach($file in 'week-1.log','week-2.log','week-3.log','day-8.png','day-21.png'){
             Evidence "$id/$i/$file" "$test/$id/$i/$file"
@@ -128,9 +149,46 @@ foreach($match in [regex]::Matches($performance,'port=([0-9]+)')){
 foreach($name in 'boot.log','Interface/boot.log','resume.log','invite.log','host.log','peer.log'){
     Evidence "Extracted/Test/$name" "$external/UserData/Test/$name"
 }
-Evidence 'Extracted/Player/boot.log' "$external/UserData/Player/boot.log"
-Evidence 'Extracted/Player/campaign.ek' "$external/UserData/Player/campaign.ek"
-$out=Join-Path $buildRoot "Echo_Kill-$Version-evidence.zip"
+if($AutomatedOnly){
+    $scope='AUTOMATED ONLY; ordinary player restart PENDING; physical offline and human tests not assessed'
+    $out=Join-Path $buildRoot "Echo_Kill-$Version-automated-evidence.zip"
+    Write-Warning $scope
+}else{
+    $player="$external/UserData/Player"
+    if(!(Test-Path -LiteralPath "$player/Voyages")){throw 'Missing ordinary player journals; desktop restart pending'}
+    Evidence 'Extracted/Player/boot.log' "$player/boot.log"
+    Evidence 'Extracted/Player/campaign.ek' "$player/campaign.ek"
+    $playerRuns=@(Get-ChildItem -LiteralPath "$player/Voyages" -Filter 'run-*.csv' -File | Sort-Object Name)
+    $saved=$null
+    $reopened=$false
+    foreach($runFile in $playerRuns) {
+        $rows=@(Import-Csv -LiteralPath $runFile.FullName)
+        if(!$rows.Count -or $rows[0].mode -cne 'solo'){continue}
+        if($saved -and $rows[0].event -ceq 'resume'){
+            Assert-RestoredReceipt $saved $rows[0] $runFile.Name
+            Evidence 'Extracted/Player/resume.csv' $runFile.FullName
+            $reopened=$true
+            break
+        }
+        if($rows[0].event -ceq 'start' -and !$saved){
+            $sales=@($rows | Where-Object event -eq 'close')
+            if($sales.Count -eq 1 -and $sales[0].day -eq '1' -and $sales[0].mode -eq 'solo' -and
+               $sales[0].buyer -match '^[012]$' -and [int]$sales[0].paid -gt 0){
+                $saved=$sales[0]
+                Evidence 'Extracted/Player/first-order.csv' $runFile.FullName
+            }
+        }
+    }
+    if(!$reopened){throw 'Missing first sale or matching resume in a separate player session'}
+    $boot=Get-Content -LiteralPath "$player/boot.log"
+    if($boot -notcontains "settled day=1 cash=$($saved.cash) wall=$($saved.wall) saved=1" -or
+       $boot -notcontains "continue day=1 cash=$($saved.cash) wall=$($saved.wall)"){
+        throw 'Saved or restored player journal does not match the game log'
+    }
+    Write-Host "Player restart verified: day=1 buyer=$($saved.buyer) cash=$($saved.cash) wall=$($saved.wall)"
+    $scope='Automated and ordinary player journals; physical offline and human tests not assessed'
+    $out=Join-Path $buildRoot "Echo_Kill-$Version-evidence.zip"
+}
 $tmp="$out.$([guid]::NewGuid().ToString('N')).tmp"
 $zip=[IO.Compression.ZipFile]::Open($tmp,[IO.Compression.ZipArchiveMode]::Create)
 try {
@@ -142,6 +200,7 @@ try {
         $index.WriteLine("Game ZIP: $appHash")
         $index.WriteLine("EXE: $exe")
         $index.WriteLine("Performance: $summary")
+        $index.WriteLine("Scope: $scope")
         foreach($name in $files.Keys) {
             $index.WriteLine("$((Get-FileHash -LiteralPath $files[$name]).Hash)  $name")
         }

@@ -1,4 +1,5 @@
-param([Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9_-]+$')][string]$Version)
+param([Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9_-]+$')][string]$Version,
+    [switch]$AutomatedOnly)
 . "$PSScriptRoot/Environment.ps1"
 
 # Only consume the previously verified archives. Never copy a developer's
@@ -13,13 +14,15 @@ function CheckedArchive([string]$kind) {
     return $item.FullName
 }
 $app=CheckedArchive 'win64'
-$proof=CheckedArchive 'evidence'
+$proof=if($AutomatedOnly){CheckedArchive 'automated-evidence'}else{CheckedArchive 'evidence'}
 $zip=[IO.Compression.ZipFile]::OpenRead($proof)
 try {
     $reader=[IO.StreamReader]::new($zip.GetEntry('SHA256.txt').Open())
     try {$manifest=$reader.ReadToEnd() -split '\r?\n'} finally {$reader.Dispose()}
     $appHash=(Get-FileHash -LiteralPath $app).Hash
     if($manifest -cnotcontains "Game ZIP: $appHash"){throw 'Evidence and game versions differ'}
+    $partial=[bool]($manifest -cmatch '^Scope: AUTOMATED ONLY;')
+    if($partial -ne $AutomatedOnly.IsPresent){throw 'Wrong evidence scope'}
     $kitName="现场验收-$Version"
     if(Test-Path -LiteralPath "$buildRoot/$kitName"){
         $kitName+="-$([guid]::NewGuid().ToString('N').Substring(0,8))"
@@ -44,7 +47,8 @@ try {
         Write-Host "$($station.Key) verified"
     }
     Copy-Item -LiteralPath "$root/Docs/现场记录表.md","$root/Docs/双人试航.txt","$root/Docs/现场流程.txt" -Destination $kit
-    @("Version: $Version","Game ZIP: $appHash","EXE: $exe") |
+    @("Version: $Version","Game ZIP: $appHash","EXE: $exe","Evidence: $(Split-Path $proof -Leaf)"
+        $manifest -cmatch '^Scope: ') |
         Set-Content -LiteralPath "$kit/版本核对.txt" -Encoding UTF8
     Write-Host "Prepared: $kit"
 } finally {$zip.Dispose()}
