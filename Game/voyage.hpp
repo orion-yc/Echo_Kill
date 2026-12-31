@@ -131,6 +131,7 @@ struct Voyage {
     bool release_stock();
     Vector3 parcel{1.6f,1.2f,-43};
     int owner=-1;
+    bool rescue_open() const;
     Act target(int seat) const;
     bool can_begin() const;
     Secondary alternative(int seat) const;

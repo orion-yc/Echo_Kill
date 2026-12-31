@@ -34,6 +34,11 @@ static bool clear_path(Vector3 a,Vector3 b) {
     return Vector3Length(d)<.01f || obstruction(a,Vector3Normalize(d),Vector3Length(d),0)>=Vector3Length(d);
 }
 
+bool Voyage::rescue_open() const {
+    if(book.rescued||book.worked||job.ended||job.phase||book.failure)return false;
+    const int lane=book.passage();
+    return lane>0||(lane==0&&online!=1);
+}
 Act Voyage::target(int seat) const {
     const auto& p=crew[seat];
     if (p.driving) {
@@ -64,7 +69,7 @@ Act Voyage::target(int seat) const {
     if (p.zone==Zone::Wreck && gap(p.pos,{-2,1.2f,-42.7f})<1.75f &&
         !tow&&!grid.recovered&&!grid.secured&&job.core==-1)
         return Act::Cable;
-    if(online!=1 && !book.rescued&&!book.worked&&p.zone==Zone::Wreck&&
+    if(p.zone==Zone::Wreck&&rescue_open()&&
        gap(p.pos,{2.75f,1.2f,-45.25f})<1.35f) return Act::Rescue;
     return Act::None;
 }

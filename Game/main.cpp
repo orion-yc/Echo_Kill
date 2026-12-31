@@ -135,12 +135,16 @@ void contract_ui(Font ui,const Voyage& w,int me) {
     text(TextFormat("余时  %03d   /   退潮",int(ceilf(j.remaining))),541,37,21,gold);
     if(j.campaign) text(j.reserved?"已用储备交货":j.extended?"已退订金，延期 18 秒":"柜台 T 交两箱储备",48,137,18,gold);
     else text(!me?"练习中    B  退出试航，回到原进度":"练习中    房主可结束试航",48,137,18,gold);
-    if(w.online!=1||w.book.rescued){
+    if(w.rescue_open()||w.book.rescued){
         DrawRectangle(34,174,407,74,panel);
         text(w.book.rescued?"右舷救援完成    已入账":
             w.grid.secured?"已挂接    可去沉船右后方救人":"支线    沉船右后方有求救信号",48,184,17,gold);
         text(w.book.rescued?TextFormat("现有 %d 币    堤防 %d / 9",j.cash,j.wall):
             "靠近按 E    得 3 币，堤防 +1（上限 9）",48,216,16,RAYWHITE);
+    }else if(w.book.passage()<0){
+        DrawRectangle(34,174,407,74,panel);
+        text("救援航线已关闭    右舷没有委托",48,184,17,gold);
+        text("下次旧箱回流时，可凭证谈判重开航线",48,216,16,RAYWHITE);
     }
     auto extra=w.alternative(me);
     static const char* names[]={"","退订金 4 币，延期 18 秒","启用备用电池，堤防 -2",
@@ -711,8 +715,13 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
             if(net.mode==Session::Host) label(TextFormat("房间码  %s",net.code.c_str()),955,163,18,amber);
             if(net.mode==Session::Offline&&!world.job.live)
                 label("F2 - F4  接管伙伴",956,53,17,amber);
-            if(net.mode!=Session::Offline&&!world.book.rescued&&!world.book.worked&&!world.job.live)
-                label("额外委托  /  搜救沉船右舷",34,guide?413:172,17,amber);
+            if(!world.job.live&&!world.job.ended&&!world.book.worked&&!world.book.rescued){
+                if(world.rescue_open())
+                    label(world.book.passage()>0?"救援航线通行  /  沉船右舷有求救信号":"额外委托  /  搜救沉船右舷",
+                        34,guide?413:172,17,amber);
+                else if(world.book.passage()<0)
+                    label("航线关闭，救援暂停    M 查看货流",34,172,17,amber);
+            }
             power_status(ui,world);
             weather_hud(ui,world);
             if(world.target(viewed)==Act::Bench) bench_ui(ui,world);
@@ -889,6 +898,13 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
             EndDrawing();
         };
         shot("dock-before.png",{-12,10,-21},{5,5,1});
+        for(int branch:{4,1}){
+            view=Voyage{};
+            view.online=branch==4?3:1;
+            if(!restore_book(data/"Inquiries"/std::to_string(branch),view.book)||!view.tomorrow())return 129;
+            shot(branch==4?"lane-closed.png":"lane-open.png",{4,3.5f,-39.7f},{1.68f,2.2f,-45.25f});
+        }
+        view=Voyage{};
         if(!restore_book(data/"Votes"/"2",view.book))return 33;
         view.book.settled=false;view.book.day=9;view.book.waveBonus=0;
         shot("dock-after.png",{-12,10,-21},{5,5,1});

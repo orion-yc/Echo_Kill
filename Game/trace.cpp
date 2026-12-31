@@ -2,6 +2,7 @@
 #include "settings.hpp"
 #include "archive.hpp"
 #include "portable.hpp"
+#include "voyage.hpp"
 #include <algorithm>
 
 namespace ek {
@@ -184,6 +185,12 @@ void map_ui(Font ui,const Ledger& b,int selected,bool host,bool paused){
     }
     DrawCircleV(berth,13,gold);
     mark("七号泊位",147,319,20,RAYWHITE);
+    if(now.passage){
+        auto tone=now.passage<0?red:teal;
+        DrawRectangle(114,401,262,37,{13,32,39,245});
+        DrawRectangle(114,401,3,37,tone);
+        mark(TextFormat("今日  %s",now.passage<0?"救援停航，可凭证重开":"救援通行，独玩可搜救"),126,411,16,tone);
+    }
     DrawRectangle(102,461,688,136,{21,47,54,255});
     if(s.recovery){
         const bool open=!b.worked&&s.recoveryDay==b.day;
@@ -336,7 +343,20 @@ bool inquiry_check(std::string& report) {
        second.recoveryDay!=7||second.handoff!=1||second.action!=Inquiry::Negotiate||
        second.before.premium(1)!=-2||second.after.premium(1)!=2||second.after.premium(0)!=0||
        review.passage()!=1||review.trust()!=0||review.quote(1).pay!=32)return false;
-    report="4 dispositions persist; D4 false accusation -2, D7 negotiation +2, both histories restored";
+    Voyage solo;
+    if(!restore_book(output/"4",solo.book)||!solo.tomorrow()||solo.rescue_open())return false;
+    if(!restore_book(output/"1",solo.book)||!solo.tomorrow()||!solo.rescue_open())return false;
+    solo.crew[0].zone=Zone::Wreck;
+    solo.crew[0].pos={2.75f,1.2f,-44.5f};
+    int money=solo.book.cash,wall=solo.book.wall;
+    for(int i=0;i<2;i++)solo.tick(0,{.use=true},.016f);
+    if(!solo.book.rescued||solo.rescue_open()||solo.book.cash!=money+3||
+       solo.book.wall!=std::min(9,wall+1))return false;
+    solo.book=review;
+    if(!solo.tomorrow()||!solo.job.phase)return false;
+    solo.decision(1);solo.decision(1);solo.decision(1);solo.file_result();
+    if(!solo.rescue_open())return false;
+    report="D4 accusation -2 and D7 negotiation +2 restored; solo rescue paid once, reopened on D8";
     return true;
 }
 }

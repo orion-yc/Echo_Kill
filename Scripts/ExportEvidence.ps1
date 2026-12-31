@@ -63,6 +63,11 @@ if($SourceCheck){
     }
 }
 $test="$stage/UserData/Test"
+if($log.Contains('D4 closed rescue lane')){
+    foreach($name in 'lane-open.png','lane-closed.png'){
+        Evidence "Test/$name" "$test/$name"
+    }
+}
 $saveProbe=[regex]::Match($log,'(?m)^SaveUI-\d+(?=\r?$)').Value
 if($saveProbe){
     if(!$log.Contains('continued route=3 stage=1 cash=') -or !$log.Contains('F8 pending=0 paused=1')){

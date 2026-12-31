@@ -157,6 +157,31 @@ int invite_test(int port){
     pump(12);
     if(world.crew[1].markTime<=0||replicas[2].crew[1].markTime<=0)return 93;
     report<<"same-day late input ignored, current-phase ping replicated PASS"<<std::endl;
+    world=Voyage{};
+    world.online=host.present;
+    for(int buyer:{1,0,0}){
+        world.book.assign(2,Work::Salvage);
+        if(!world.book.work()||!world.book.ship(buyer)||!world.book.settle()||!world.tomorrow())return 124;
+    }
+    for(int seat:{1,2}){
+        world.crew[seat].zone=Zone::Wreck;
+        world.crew[seat].pos={2.75f,1.2f,-44.5f};
+    }
+    pump(12);
+    if(replicas[0].target(1)!=Act::Rescue||replicas[1].target(2)!=Act::Rescue)return 125;
+    // Both clients act on the old marker before seeing the host's accusation.
+    for(int i:{0,1})clients[i].step(replicas[i],{.use=true},.04f);
+    auto& book=world.book;
+    const int coins=book.cash,barrier=book.wall;
+    if(!book.inquire(Inquiry::Accuse))return 126;
+    pump(12);
+    if(world.rescue_open()||book.rescued||book.cash!=coins||book.wall!=barrier)return 127;
+    for(int i=0;i<3;++i){
+        const auto& copy=replicas[i];
+        if(clients[i].seat!=i+1||copy.rescue_open()||copy.book.rescued||
+           copy.book.passage()!=-1||copy.book.cash!=coins||copy.book.wall!=barrier)return 128;
+    }
+    report<<"D4 closed rescue lane, two stale interactions refused, four seats agree PASS"<<std::endl;
     // Place two rescuers within reach in a fresh D8 fixture. Both clients
     // press use twice before a host tick; the bonus belongs to the active job.
     world=Voyage{};

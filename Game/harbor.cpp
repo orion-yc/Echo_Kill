@@ -61,7 +61,7 @@ static void geometry(const Voyage& g,Camera3D cam,float t,int mask) {
     market_model(g.book);
     wreck_model();
     rigging_model(g);
-    if(g.online!=1&&!g.book.rescued&&!g.book.worked)
+    if(g.rescue_open())
         worker({2.75f,1.2f,-45.25f},PI,0,3,false);
     if (ending==3) {
         boat_model({-5,.62f,-12},0,t);
@@ -161,7 +161,7 @@ void Painter::draw(const Voyage& g,Camera3D cam,float t,int mask) const {
     for(int i=4;i<=7;i++) {rlActiveTextureSlot(i);rlDisableTexture();}
     rlActiveTextureSlot(0);
     weather_fx(g,cam,t);
-    if(g.online!=1&&!g.book.rescued&&!g.book.worked&&!g.job.ended&&cam.position.z<-29.f){
+    if(cam.position.z<-29.f&&g.rescue_open()){
         const Vector3 signal{2.75f,3.38f,-45.25f};
         const auto front=Vector3Normalize(Vector3Subtract(cam.target,cam.position));
         if(Vector3DotProduct(Vector3Subtract(signal,cam.position),front)>.1f) {
