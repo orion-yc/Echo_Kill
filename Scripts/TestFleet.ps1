@@ -28,6 +28,10 @@ foreach($count in 2,3,4) {
             throw "Failed: $($process.ExitCode) at $slot"
         }
         $seats+=[int]$Matches[1]
+        if($count -eq 3 -and ($log -notmatch 'D2 2/1/1 restored' -or
+            $log -notmatch 'D3 seat=\d cash=22 parts=5 stock=0 wall=6 press=2 PASS')){
+            throw "Missing three-player receipts at slot $slot"
+        }
     }
     if(@($seats|Sort-Object -Unique).Count -ne $count) {throw 'Duplicate seat'}
 }

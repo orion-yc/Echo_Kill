@@ -20,7 +20,7 @@ namespace ek {
 namespace {
 using Bytes=std::vector<unsigned char>;
 using Clock=std::chrono::steady_clock;
-constexpr unsigned signature=0x3F4b4545;
+constexpr unsigned signature=0x404b4545;
 constexpr unsigned saveVersion=11;
 constexpr unsigned limit=65536;
 
@@ -183,16 +183,41 @@ static SOCKET dial(const sockaddr_in& address) {
         close_socket(s);
     return s;
 }
+// A day alone cannot distinguish a sale ballot from a final vote on night 21.
+static unsigned command_phase(const Voyage& w) {
+    if(w.job.live) return 1;
+    if(w.job.ended) return 2;
+    if(w.book.route) return 5+w.book.stage;
+    if(w.book.final_vote()) return 4;
+    return w.book.settled?3:0;
+}
+static bool discrete(const Controls& c) {
+    return c.use||c.drop||c.ping||c.special||c.duty>=0||c.ballot>=0||
+        c.ready>=0||c.pause>=0||c.barter||c.machine;
+}
 struct Link {
     SOCKET s=INVALID_SOCKET;
     Bytes rx,tx;
-    Controls cmd{};
+    Controls motion{};
+    std::vector<Controls> pending;
+    unsigned phase=0;
     unsigned sequence=0;
     Clock::time_point last{};
     void attach(SOCKET socket) {
         close_socket(s);
         s=socket;
-        rx.clear(); tx.clear(); cmd={}; sequence=0; last=Clock::now();
+        rx.clear(); tx.clear(); pending.clear(); motion={}; sequence=0; last=Clock::now();
+    }
+    void receive(Controls input,unsigned context) {
+        if(context!=phase||input.day!=motion.day)pending.clear();
+        phase=context;
+        motion={.forward=input.forward,.side=input.side,.yaw=input.yaw,.run=input.run,.day=input.day};
+        if(discrete(input)) {
+            if(pending.size()>=128) throw std::runtime_error("too many pending actions");
+            input.forward=input.side=0;
+            input.start=false;
+            pending.push_back(input);
+        }
     }
     void queue(Packet& packet) {
         if(tx.size()>limit*2) throw std::runtime_error("slow link");
@@ -473,7 +498,9 @@ bool Session::relay(const std::string& address,int port,std::string invite) {
     return true;
 }
 bool Session::queued_use(int slot) const {
-    return wire && wire->links.at(slot).cmd.use;
+    if(!wire)return false;
+    const auto& queue=wire->links.at(slot).pending;
+    return std::any_of(queue.begin(),queue.end(),[](const Controls& c){return c.use;});
 }
 
 void Session::poll(Voyage& world) {
@@ -616,23 +643,12 @@ void Session::poll(Voyage& world) {
                     world=next; seat=id; present=players; notice.clear();
                 } else {
                     Controls next;
-                    unsigned sequence=0;
-                    pkt.field(sequence);
+                    unsigned sequence=0,phase=0;
+                    pkt.fields(sequence,phase);
                     pkt.controls(next);
-                    if(sequence<=link.sequence || next.day!=world.book.day) return;
+                    if(sequence<=link.sequence) return;
                     link.sequence=sequence;
-                    next.use|=link.cmd.use; next.ping|=link.cmd.ping; next.drop|=link.cmd.drop;
-                    next.special|=link.cmd.special;
-                    next.barter|=link.cmd.barter;
-                    if(!next.machine) next.machine=link.cmd.machine;
-                    if(next.duty<0 && link.cmd.duty>=0) {next.duty=link.cmd.duty;next.day=link.cmd.day;}
-                    if(next.day==link.cmd.day) {
-                        if(next.ballot<0) next.ballot=link.cmd.ballot;
-                        if(next.ready<0) next.ready=link.cmd.ready;
-                        if(next.pause<0) next.pause=link.cmd.pause;
-                    }
-                    next.start=false;
-                    link.cmd=next;
+                    if(next.day==world.book.day&&phase==command_phase(world))link.receive(next,phase);
                 }
             });
         } catch(const std::runtime_error&) {}
@@ -668,24 +684,33 @@ void Session::step(Voyage& world,Controls local,float dt) {
     }
     if(mode==Client && seat<0) return;
     if(mode==Host) {
-        c.apply(present,0,local,world.book);
-        for(int i=1;i<4;++i) if(present&(1u<<i))
-            c.apply(present,i,wire->links[i].cmd,world.book);
-        const bool frozen=c.paused(present);
-        if(!frozen) world.tick(0,local,dt);
+        auto apply=[&](int i,Controls input,float seconds) {
+            // In a simultaneous reassignment and ready command, lock the new
+            // choice only after the player has had the opportunity to make it.
+            bool lockAfter=input.duty>=0&&input.ready==1;
+            if(lockAfter)input.ready=-1;
+            c.apply(present,i,input,world.book);
+            if(!c.paused(present))world.tick(i,input,seconds);
+            if(lockAfter)c.apply(present,i,{.day=input.day,.ready=1},world.book);
+        };
+        apply(0,local,dt);
         for(int i=1;i<4;++i) if(present&(1u<<i)) {
-            auto& cmd=wire->links[i].cmd;
-            if(cmd.day!=world.book.day) cmd={};
-            if(!frozen) world.tick(i,cmd,dt);
-            cmd.ping=cmd.use=cmd.drop=cmd.special=cmd.barter=false;
-            cmd.duty=cmd.ballot=cmd.ready=cmd.pause=-1;
-            cmd.machine=0;
+            auto& link=wire->links[i];
+            if(link.motion.day!=world.book.day||link.phase!=command_phase(world)){
+                link.motion={};
+                link.pending.clear();
+            }
+            for(const auto& event:link.pending) {
+                if(link.phase!=command_phase(world))break;
+                apply(i,event,0);
+            }
+            link.pending.clear();
+            if(!c.paused(present))world.tick(i,link.motion,dt);
         }
-        if(!frozen) {world.assistants(dt);world.advance(dt);}
+        if(!c.paused(present)) {world.assistants(dt);world.advance(dt);}
     }
     wire->elapsed+=dt;
-    bool send_now=wire->elapsed>=.032f || local.use||local.drop||local.ping||local.special||
-        local.duty>=0||local.ballot>=0||local.ready>=0||local.pause>=0||local.barter||local.machine;
+    bool send_now=wire->elapsed>=.032f||discrete(local);
     if(send_now) wire->elapsed=0;
     for(int i=0;i<4;++i) {
         auto& link=wire->links[i];
@@ -695,7 +720,8 @@ void Session::step(Voyage& world,Controls local,float dt) {
                 Packet packet;
                 if(mode==Client) {
                     ++link.sequence;
-                    packet.field(link.sequence);
+                    auto phase=command_phase(world);
+                    packet.fields(link.sequence,phase);
                     packet.controls(local);
                 }
                 else { int id=i; packet.snapshot(world,id,present); }

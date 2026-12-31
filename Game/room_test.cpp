@@ -7,6 +7,38 @@
 #include <thread>
 
 namespace ek {
+static bool planning_burst(Session& host,Voyage& world,Session& client,Voyage& peer,std::ofstream& report){
+    // Delay the host tick until several valid client messages share one receive frame.
+    auto flush=[&]{
+        for(int k=0;k<12;++k){
+            std::this_thread::sleep_for(std::chrono::milliseconds(3));
+            host.poll(world);
+        }
+        host.step(world,{},.04f);
+        for(int k=0;k<8;++k){
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            client.poll(peer);
+        }
+    };
+    auto send=[&](Controls input){client.step(peer,input,.04f);};
+    if(host.present!=7||client.seat!=2||world.book.jobs[2]!=Work::Shop)return false;
+    send({.duty=2}); // shop -> repair
+    send({.duty=2}); // repair -> upgrade, refinement locked
+    send({.duty=2,.ballot=2}); // upgrade -> salvage
+    send({.ready=1});
+    send({.duty=2,.ballot=1}); // the order and worker are locked
+    flush();
+    report<<"3 seats burst: job="<<int(world.book.jobs[2])<<" vote="<<world.council.votes[2]
+          <<" ready="<<world.council.ready<<std::endl;
+    if(world.book.jobs[2]!=Work::Salvage||world.council.votes[2]!=2||world.council.ready!=4||
+       peer.book.jobs!=world.book.jobs||peer.council.votes!=world.council.votes||peer.council.ready!=4)return false;
+    send({.ready=0});
+    send({.duty=2,.ballot=0});
+    send({.duty=2});
+    flush();
+    return world.book.jobs[2]==Work::Shop&&peer.book.jobs==world.book.jobs&&
+        !world.council.ready&&world.council.votes[2]==0;
+}
 int invite_test(int port){
     std::ofstream report(init_storage(true)/"invite.log");
     unsigned ip=0;
@@ -30,6 +62,7 @@ int invite_test(int port){
             std::this_thread::sleep_for(std::chrono::milliseconds(4));
         }
         if(i<3 && clients[i].seat!=i+1) return 53;
+        if(i==1&&!planning_burst(host,world,clients[i],replicas[i],report)) return 78;
     }
     if(host.present!=15||clients[3].notice!="房间已满") return 54;
     if(world.target(2)!=Act::Bench||replicas[1].target(2)!=Act::Bench) return 77;
@@ -113,6 +146,17 @@ int invite_test(int port){
     if(restored.book.day!=2||restored.book.cash!=world.book.cash||
        restored.book.receipts[0].buyer!=0||restored.owner!=2||world.council.ready) return 89;
     report<<"day transition reconnect, late D1 ignored, one payment PASS"<<std::endl;
+    if(!world.book.work()||!world.book.ship(0)||!world.book.settle()) return 90;
+    // P2 has not received the host's closing snapshot yet. Its last active-shift
+    // mark must not execute after closing, even though both packets say day two.
+    if(replicas[0].book.settled||world.crew[1].markTime>0)return 91;
+    clients[0].step(replicas[0],{.ping=true},.04f);
+    pump(12);
+    if(world.crew[1].markTime>0||!replicas[0].book.settled)return 92;
+    clients[0].step(replicas[0],{.ping=true},.04f);
+    pump(12);
+    if(world.crew[1].markTime<=0||replicas[2].crew[1].markTime<=0)return 93;
+    report<<"same-day late input ignored, current-phase ping replicated PASS"<<std::endl;
     host.leave();
     for(int i=0;i<40 && clients[0].mode==Session::Client;i++){
         clients[0].poll(replicas[0]);
