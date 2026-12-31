@@ -91,6 +91,9 @@ foreach($n in 1..4) {
         }
     }
     foreach($i in 0..($n-1)){
+        foreach($week in 1..3){
+            Evidence "$id/$i/Voyages/week-$week.csv" "$test/$id/$i/Voyages/week-$week.csv"
+        }
         foreach($file in 'week-1.log','week-2.log','week-3.log','day-8.png','day-21.png'){
             Evidence "$id/$i/$file" "$test/$id/$i/$file"
         }

@@ -30,8 +30,17 @@ Echo_Kill｜现场观察者用
 房主重开后双方再加入，分别写下天数、余额、库存和堤防。不要记录私有地址和房间码。
 
 四、证据
-复制“现场记录表.md”填写。为每台电脑分别留存截图与 UserData/Player 下的
-boot.log、campaign.ek 和相关 Backups 副本，不需要提供 relay.txt。
+复制“现场记录表.md”填写。留存每台电脑的截图、UserData/Player 下的 boot.log
+和 Voyages 中本次的 CSV。另保留房主的 campaign.ek 与相关 Backups 副本。
+不需要提供 relay.txt。CSV 是各端看见的游戏事件，不记录真实网络环境或语音。
+按 day 对齐双方的 close（收工），比较 cash、parts、common、refined、wall、heat。
+读档行 resume 不算再次收工。断线客户端看 disconnect 与 rejoin，房主看 crew。
+helm 和 owner 分别是驾驶与携货席位，0 表示无人，owner 为 -1 表示已入库。
+press_s、crane_s 为生产和吊装已完成的秒数；断线期间房主可照常生产。
+trial 与 trial_end 记录试航，rush 与 rush_end 记录第八日正式限时任务。
+power 是供电或挂接变化，feed 的 0/1/2 表示主电空闲/生产/吊机，battery 为备用电。
+首次收工用时参考第一个 close 的 day_s。各周用时参考房主同一段内的 active_s 差值；
+中途退出时按段累加，另记真实等待、语音沟通和操作卡点。时间数字不能证明发生过交流。
 新玩家、断网、真人换岗、两地线路分开记录，未做的项目留空。
 
 以下仅供观察者事后核对

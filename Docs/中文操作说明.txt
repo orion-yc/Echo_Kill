@@ -99,3 +99,14 @@ settings.cfg 是本机设置，collection.txt 是通关图鉴，Backups 存放�
    将复制件命名为 campaign.ek。保留原始备份，以及 week-2、week-3 周起点。
 3. 重开游戏按 C，核对日期和余款。legacy 是旧格式原件，damaged 是损坏样本。
 请保留 boot.log、storage.log（若有）和相关文件以便排查问题。
+
+航程记录
+每次启动会在 UserData/Player/Voyages 写入一份 run-数字.csv。单机、房主和好友
+分别记录自己看见的事件。记录只保存在本机，不含地址、房间码和按键内容。
+记录不是存档，删除它不会回退进度。查看某晚的实际账目，请找 event 为 close 的行。
+day 为天数，seat 为本人席位，paid 为订单收入，cash 为余额，parts 为废件，
+common / refined 为普通货与二级货，wall 为堤防，heat 为风声。buyer 为买家编号：
+0 巡堤队、1 夜航商、2 拆船社，-1 表示未交货。任务中请看 task_cash、task_wall。
+active_s 是这段航程的累计操作时间，day_s 是当天时间，单位秒。打开单机菜单、
+全员暂停和断线期间不计时；查看账本、协商等仍会计时。试航另记在 practice_s。
+重开程序、另起航程或重新读档后分段计算。好友加入时间不同，各自用时不必相同。

@@ -48,7 +48,35 @@ foreach($week in $FromWeek..3){
         $seat=$lines -match '^ready seat='
         if(@($seat).Count -ne 1 -or $seat[0] -notmatch '^ready seat=(\d) '){ throw "Missing seat for client $i" }
         $seats+=[int]$Matches[1]
+        $diary=Import-Csv -LiteralPath "$base/$i/Voyages/week-$week.csv"
+        $nights=@($diary | Where-Object event -eq 'close')
+        if($nights.Count -ne 7){throw "Missing in-game receipts at $i week $week"}
+        for($night=0;$night -lt 7;$night++){
+            $entry=$nights[$night]
+            $line="D$($entry.day),buyer=$($entry.buyer),paid=$($entry.paid),cash=$($entry.cash),parts=$($entry.parts),stock=$($entry.common),refined=$($entry.refined),wall=$($entry.wall),heat=$($entry.heat)"
+            if($line -cne $records[$night] -or [double]$entry.day_s -le 0 -or
+               [int]$entry.seat -ne 1+$seats[-1]){throw "Journal disagrees: $i week $week $line"}
+        }
+        if($week -eq 3 -and !($diary | Where-Object {$_.event -eq 'ending' -and $_.ending -eq '2'})){
+            throw "Missing journal ending: $i"
+        }
         if($Players -eq 2 -and $week -eq 2) {
+            if($i){
+                # After the seventh receipt the host closes the room and exits.
+                # Before that receipt exactly one interruption is expected.
+                $lastClose=[Array]::IndexOf($diary,$nights[-1])
+                $links=@($diary[0..$lastClose] | Where-Object {$_.event -in 'disconnect','rejoin'})
+                if($links.Count -ne 2 -or $links[0].event -ne 'disconnect' -or $links[1].event -ne 'rejoin'){
+                    throw 'Unexpected interruption before the final weekly receipt'
+                }
+                $gap,$back=$links
+                if($gap.day -ne '8' -or $back.day -ne '8' -or $back.mode -ne 'relay' -or
+                   $back.helm -ne '2' -or $gap.helm -ne '2' -or $back.seat -ne $gap.seat -or
+                   $back.task_cash -ne $gap.task_cash -or $back.task_wall -ne $gap.task_wall -or
+                   [double]$back.press_s -lt [double]$gap.press_s -or $back.active_s -ne $gap.active_s){
+                    throw 'Journal did not preserve the at-sea relay reconnect'
+                }
+            }
             if(!($lines -match '^TCP gap ') -or !($lines -match '^restored by U ') -or
                !($lines -match '^D8 delay=1 press=48 crane=52 sea=1 recovered=1')){
                 throw "Missing two-player relay evidence at client $i"
@@ -65,4 +93,4 @@ foreach($week in $FromWeek..3){
         if($pairs -ne (1+[int]($week -eq 2))){throw "Unexpected number of relay connections: $pairs"}
     }
 }
-Write-Host "PASS $Players instances; 21 receipts per seat, 2 restarts, shipyard ending"
+Write-Host "PASS $Players instances; 21 receipts per seat, 2 restarts, shipyard ending; in-game journals verified"

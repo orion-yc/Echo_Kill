@@ -8,6 +8,7 @@
 #include "settings.hpp"
 #include "passage.hpp"
 #include "performance.hpp"
+#include "journal.hpp"
 #include "raylib.h"
 #include "raymath.h"
 #include "rlgl.h"
@@ -215,6 +216,8 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
     int historyDay=1;
     Voyage beforeTrial;
     Session net;
+    VoyageJournal journal;
+    if(!smoke&&!perf)journal.open(data,passage?passage->week:0);
     if(perf&&!perf->open(net)) return 113;
     if(fallback) net.notice="主档不可读，已找到最近有效备份";
     int viewed=0;
@@ -347,6 +350,8 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
         float t=float(GetTime());
         bool online=net.mode!=Session::Offline;
         net.poll(world);
+        if(online&&net.mode==Session::Offline)journal.leave(GetTime(),world,true);
+        else journal.sample(GetTime(),world,net,playing,menu);
         if(perf) perf->arrange(world,net,yaw);
         if(passage) {
             int result=passage->input(world,net,menu,entering,ledger,market,routes,ip);
@@ -384,11 +389,13 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
         bool previouslyEntering=entering;
         if (menu && !pending && !entering && !smoke && !online) {
             for(int k=0;k<3;k++) if(tapped(KEY_ONE+k)&&profile.start(world,k)) {
+                journal.reset();
                 menu=ledger=history=writeError=false;
                 yaw=0;pitch=.39f;buyer=world.book.assignedBuyer;
                 if(!testing) DisableCursor();
             }
             if(available && tapped(KEY_C)) {
+                journal.reset();
                 world={}; world.book=resumed;
                 log<<"continue day="<<resumed.day<<" cash="<<resumed.cash<<" wall="<<resumed.wall<<std::endl;
                 world.grid.scrap=resumed.parts; world.grid.goods=resumed.common;
@@ -397,6 +404,7 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
                 menu=false; history=false; yaw=0; pitch=.39f; if(!testing) DisableCursor();
             }
             if(tapped(KEY_H) && net.open(passage?passage->port:27077,passage!=nullptr)) {
+                if(!playing)journal.reset();
                 menu=false;if(!testing)DisableCursor();
             }
             if(tapped(KEY_J)) {
@@ -405,7 +413,7 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
             }
             if(tapped(KEY_G)) {
                 if(broker.empty()) net.notice="请先在玩家目录的 relay.txt 填写中继地址";
-                else if(net.relay(broker,relayPort)) { menu=false;if(!testing)DisableCursor(); }
+                else if(net.relay(broker,relayPort)) { if(!playing)journal.reset();menu=false;if(!testing)DisableCursor(); }
             }
             if(tapped(KEY_U)&&!lastRoom.empty()) {
                 if(lastRoom.starts_with("R")) net.relay(broker,relayPort,lastRoom);
@@ -427,6 +435,7 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
             if(!testing) EnableCursor();
         }
         if (menu && online && tapped(KEY_L)) {
+            journal.leave(GetTime(),world,false);
             net.leave(); world={}; viewed=0; yaw=0; playing=pending=false;
         }
         if (entering) {
@@ -438,10 +447,11 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
                     if(broker.empty()) net.notice="未设置中继地址";
                     else net.relay(broker,relayPort,ip);
                 } else net.join(ip.empty()?"127.0.0.1":ip,passage?passage->port:27077);
-                if(net.mode==Session::Client) lastRoom=ip.empty()?"127.0.0.1":ip;
+                if(net.mode==Session::Client) {journal.reset();lastRoom=ip.empty()?"127.0.0.1":ip;}
                 continue;
             }
         } else if(menu && !pending && (tapped(KEY_ENTER)||(smoke && frame==4))) {
+            if(!playing&&net.mode==Session::Offline)journal.reset();
             menu=false;
             if(!testing) DisableCursor();
         }
@@ -944,6 +954,7 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
         if(!view.book.work()||!view.book.ship(1)||!view.book.settle()||!view.book.inspected) return 36;
         shot("inspection.png",{1.56f,3.32f,1.63f},{0,2.46f,6.37f},1,true);
     }
+    journal.leave(GetTime(),world,false);
     painter.release();
     if (ui.texture.id!=GetFontDefault().texture.id) UnloadFont(ui);
     CloseWindow();
