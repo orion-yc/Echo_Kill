@@ -64,6 +64,15 @@ if ($LASTEXITCODE) { throw 'Link failed' }
 Copy-Item -LiteralPath "$engineRoot/LICENSE" -Destination "$outputDir/raylib-LICENSE.txt"
 $materialDir=Get-LocalFolder "Builds/$Version/Content/Steel"
 Copy-Item -LiteralPath "$root/Assets/SOUND.txt" -Destination "$outputDir/Content"
+$fontDir=Get-LocalFolder "Builds/$Version/Content/Fonts"
+foreach($line in Get-Content -LiteralPath "$root/Assets/FONT.txt" -Encoding UTF8) {
+    if($line -match '^(SourceHanSans[A-Za-z0-9.-]+) ([A-F0-9]{64})$') {
+        $inputFile="$root/Assets/$($Matches[1])"
+        if((Get-FileHash -LiteralPath $inputFile).Hash -ne $Matches[2]) {throw 'Font or license changed'}
+        Copy-Item -LiteralPath $inputFile -Destination $fontDir
+    }
+}
+Copy-Item -LiteralPath "$root/Assets/FONT.txt" -Destination $fontDir
 foreach($item in 'Diffuse.jpg','nor_gl.jpg','Rough.jpg','SOURCE.txt') {
     Copy-Item -LiteralPath "$root/Assets/Steel/$item" -Destination $materialDir
 }

@@ -11,7 +11,7 @@
 
 ## Windows 本地开发
 
-在工程根目录打开 PowerShell。首次执行 `.\Scripts\Setup.ps1`，下载并校验锁定的两个便携包；已有压缩包则离线复用。使用 Windows 中文字体（优先黑体）。不需要配置全局 PATH 或安装 IDE。
+在工程根目录打开 PowerShell。首次执行 `.\Scripts\Setup.ps1`，下载并校验锁定的两个便携包；已有压缩包则离线复用。随包提供思源黑体 CN 常规及其 OFL 许可证。不需要配置全局 PATH、安装字体或 IDE。
 
 | 目的 | 命令 |
 | --- | --- |

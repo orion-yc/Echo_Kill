@@ -1,0 +1,8 @@
+Source Han Sans CN Regular / 思源黑体 CN 常规
+Adobe, Source Han Sans 2.005R, SubsetOTF/CN. Unmodified.
+Source: https://github.com/adobe-fonts/source-han-sans/tree/2.005R/SubsetOTF/CN
+License: https://github.com/adobe-fonts/source-han-sans/blob/2.005R/LICENSE.txt
+SIL Open Font License 1.1. Full copyright and terms in SourceHanSans-OFL.txt.
+SHA-256:
+SourceHanSansCN-Regular.otf E2BC8A2E7F37474B774FFF8DB758681ECE40BB6947A90D571BCE9DD60671A8E4
+SourceHanSans-OFL.txt FCAC737E761EC63DBFBDCE11030A1780161920D80315EDBA9C8BEFF1C2BAC5A2

@@ -30,8 +30,16 @@ Font load_ui() {
     UnloadCodepoints(glyphs);
     for (int i = 32; i < 127; ++i) codes.insert(i);
     std::vector<int> all(codes.begin(),codes.end());
-    auto f = LoadFontEx(path.c_str(),56,all.data(),int(all.size()));
-    if (f.texture.id) SetTextureFilter(f.texture,TEXTURE_FILTER_BILINEAR);
+    auto f = LoadFontEx(path.c_str(),76,all.data(),int(all.size()));
+    if(!f.texture.id||f.texture.id==GetFontDefault().texture.id) throw std::runtime_error("UI font unavailable");
+    for(int cp:all) if(cp>127) {
+        auto glyph=GetGlyphInfo(f,cp);
+        if(glyph.value!=cp||glyph.image.width<1)throw std::runtime_error("UI glyph missing");
+    }
+    // Source Han's em box has a larger line gap than the HUD row height.
+    f.baseSize=63;
+    for(int n=0;n<f.glyphCount;n++) f.glyphs[n].offsetY-=6;
+    SetTextureFilter(f.texture,TEXTURE_FILTER_BILINEAR);
     return f;
 }
 

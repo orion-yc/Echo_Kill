@@ -15,12 +15,6 @@ fs::path init_storage(bool testing) {
     return dir;
 }
 std::string chinese_font() {
-    wchar_t sys[MAX_PATH]{};
-    GetWindowsDirectoryW(sys, MAX_PATH);
-    for (auto name : {"simhei.ttf","simkai.ttf","simfang.ttf"}) {
-        auto font = fs::path(sys)/"Fonts"/name;
-        if (fs::exists(font)) return font.string();
-    }
-    return {};
+    return "Content/Fonts/SourceHanSansCN-Regular.otf";
 }
 }
