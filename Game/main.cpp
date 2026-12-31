@@ -150,7 +150,8 @@ int run(bool smoke) {
     SetExitKey(KEY_NULL);
     Painter painter;
     painter.init();
-    if(painter.surfaces.id==rlGetShaderIdDefault() || painter.sea.id==rlGetShaderIdDefault()) return 4;
+    for(auto program:{painter.surfaces,painter.sea,painter.sky,painter.depth})
+        if(program.id==rlGetShaderIdDefault()||!IsShaderValid(program)) return 4;
     Voyage world;
     Ledger resumed;
     bool fallback=false;
@@ -540,6 +541,7 @@ int run(bool smoke) {
             if(net.mode!=Session::Offline&&!world.book.rescued&&!world.book.worked)
                 label("额外委托  /  搜救沉船右舷",34,148,17,amber);
             power_status(ui,world.grid);
+            weather_hud(ui,world);
             if(world.target(viewed)==Act::Bench) bench_ui(ui,world);
             if(!world.job.live&&world.target(viewed)==Act::Cable)
                 label(world.tow?"拖架就绪，回艇返航":world.book.bench.fitted(1,2)?
@@ -619,14 +621,24 @@ int run(bool smoke) {
     }
     if(smoke) {
         Voyage view;
-        auto shot=[&](const char* name,Vector3 pos,Vector3 target,int actors=0) {
+        auto shot=[&](const char* name,Vector3 pos,Vector3 target,int actors=0,bool hud=false) {
             BeginDrawing();
             painter.draw(view,{pos,target,{0,1,0},48,CAMERA_PERSPECTIVE},7.f,actors);
+            if(hud) {
+                power_status(ui,view.grid);
+                weather_hud(ui,view);
+                std::string verb=view.action(0);
+                if(!verb.empty()) {
+                    DrawRectangle(472,604,356,45,{6,13,18,230});
+                    DrawTextEx(ui,TextFormat("E   %s",verb.c_str()),{515,616},21,1,RAYWHITE);
+                }
+            }
             captured &= capture(data,name);
             EndDrawing();
         };
         shot("dock-before.png",{-12,10,-21},{5,5,1});
         if(!restore_book(data/"Votes"/"2",view.book))return 33;
+        view.book.settled=false;view.book.day=9;view.book.waveBonus=0;
         shot("dock-after.png",{-12,10,-21},{5,5,1});
         shot("workbench.png",{10.9f,7.65f,.25f},{13.5f,6.55f,4.6f});
         shot("shop.png",{14.6f,11.45f,.3f},{11.46f,10.29f,5.25f});
@@ -653,6 +665,22 @@ int run(bool smoke) {
         view.crew[0].carrying=false;
         view.tick(0,{.use=true},.02f);view.tick(0,{},.29f);
         shot("lever.png",{-2.7f,2.7f,1.48f},{-2.41f,2.42f,3.58f},1);
+        view=Voyage{};
+        view.crew[0].heading=PI;
+        shot("day-counter.png",{1.56f,3.32f,1.63f},{0,2.46f,6.37f},1,true);
+        view.shiftSeconds=222;view.book.day=7;view.book.beacon=true;
+        view.boat={0,.62f,-16};view.course=PI;view.helm=0;
+        auto& pilot=view.crew[0];
+        pilot.pos=view.boat;pilot.zone=Zone::Skiff;pilot.driving=true;pilot.heading=PI;
+        shot("storm-return.png",{0,4.9f,-22.7f},{0,2.08f,-11.68f},1,true);
+        view=Voyage{};
+        view.shiftSeconds=224;view.book.day=7;
+        view.crew[0].pos={13.5f,5.2f,3.01f};
+        view.crew[0].heading=PI;
+        view.operate(0,1);view.advance(15);
+        view.grid.switch_to(2);
+        if(!view.outage()||view.darkness()<.95f||view.rainfall()<.95f) return 35;
+        shot("blackout.png",{11,7.14f,.24f},{13.65f,6.54f,3.64f},1,true);
     }
     painter.release();
     if (ui.texture.id!=GetFontDefault().texture.id) UnloadFont(ui);

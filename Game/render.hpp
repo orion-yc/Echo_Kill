@@ -4,13 +4,17 @@
 
 namespace ek {
 struct Painter {
-    Shader surfaces{}, sea{}, depth{};
+    Shader surfaces{}, sea{}, depth{}, sky{};
+    Model ocean{};
     RenderTexture2D shadow{};
     Texture2D steel[3]{};
     void init();
     void release();
     void draw(const Voyage& g, Camera3D camera, float t, int count) const;
 };
+void weather_fx(const Voyage& g,const Camera3D& camera,float t);
+void weather_hud(Font font,const Voyage& g);
+void indicators(const Voyage& g,float t);
 void fittings(const Voyage& w,float t);
 void industry(const Voyage& w,float t);
 void skyline(float t,bool lit);

@@ -87,6 +87,10 @@ struct Council {
 int controller(int worker,unsigned present);
 unsigned assigned_to(int seat,unsigned present);
 struct Voyage {
+    float shiftSeconds=0;
+    bool outage() const;
+    float darkness() const;
+    float rainfall() const;
     Lift lift;
     void move_lift(float dt);
     void use_lift(int seat,bool down);

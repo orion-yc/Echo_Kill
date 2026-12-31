@@ -28,6 +28,7 @@ uniform sampler2D coatMap;
 uniform sampler2D normalMap;
 uniform sampler2D roughMap;
 uniform mat4 sunSpace;
+uniform vec4 weather;
 out vec4 frag;
 float lightVisibility(vec3 n){
     vec4 projected=sunSpace*vec4(pos+n*.024,1.);
@@ -109,13 +110,24 @@ void main(){
     vec3 diffuse=mix(vec3(.29,.34,.39),vec3(.54,.67,.75),outdoor);
     diffuse*=.84+.16*visible;
     diffuse+=visible*outdoor*max(dot(n,s),0.)*vec3(.91,.84,.68);
-    diffuse+=tasklight(n,vec3(0,4.5,4.2))+tasklight(n,vec3(-2.7,3.5,-1.2));
+    float dusk=weather.x, rain=weather.y, blackout=weather.z;
+    diffuse*=mix(vec3(1.-.24*rain),vec3(.225,.31,.42),dusk);
+    diffuse+=tasklight(n,vec3(0,4.5,4.2))*(1.-.83*blackout)+tasklight(n,vec3(-2.7,3.5,-1.2));
     diffuse+=tasklight(n,vec3(1.6,3.1,-43));
+    diffuse+=tasklight(n,vec3(12,7.91,2.9))*(1.-.88*blackout);
+    diffuse+=tasklight(n,vec3(13,11.93,5.31))*.86;
+    diffuse+=tasklight(n,vec3(19,4.,-33.))*.9;
+    diffuse+=tasklight(n,vec3(1.5,2.2,-3.6))*.7;
+    if(blackout>.01) {
+        vec3 red=vec3(1.8,.075,.012)*blackout;
+        diffuse+=red*(tasklight(n,vec3(-2.67,3.71,3.55))+tasklight(n,vec3(13.5,7.6,3.9)));
+    }
+    diffuse+=vec3(.3,.37,.48)*dusk/(.36+.08*dot(eye-pos,eye-pos));
     float metal=smoothstep(.28,.75,patches);
     vec3 shine=vec3(.93,.92,.8)*pow(max(dot(normalize(s+v),n),0.),
         mix(89.,24.,roughness))*outdoor*(1.-rust)*(.19+.67*(1.-roughness)+wet*.22);
     shine+=vec3(.24,.38,.43)*pow(1.-abs(dot(v,n)),4.)*metal;
-    vec3 color=albedo*diffuse+shine*(.27+.73*visible);
+    vec3 color=albedo*diffuse+shine*(.27+.73*visible)*(1.-.53*dusk);
     color+=wet*vec3(.17,.27,.31)*(.16+.75*pow(1.-max(0.,dot(n,v)),1.8));
     if(n.y>.95 && abs(pos.y-1.2)<.048){
         float contact=exp(-abs(3.-abs(pos.x))*6.)*smoothstep(1.1,2.5,pos.z)*smoothstep(-5.8,-4.9,-pos.z);
@@ -123,8 +135,51 @@ void main(){
         color*=1.-.46*min(contact,1.);
     }
     if((tint.r>.98 && tint.g>.62)||(tint.b>.98 && tint.g>.83)) color=tint.rgb*1.28;
-    float fog=1.-exp(-.020*max(0.,distance(eye,pos)-7.));
-    frag=vec4(mix(color,vec3(.56,.65,.68),fog),1.);
+    if(tint.r>.98&&tint.g<.15) color=vec3(1.,.085,.025);
+    float fog=1.-exp(-(.014+.021*rain)*max(0.,distance(eye,pos)-7.));
+    if(tint.r>.98) fog*=.51;
+    frag=vec4(mix(color,mix(vec3(.56,.65,.68),vec3(.064,.12,.17),dusk),fog),1.);
+}
+)glsl";
+static const char *cloud_fs=R"glsl(#version 330
+uniform vec4 weather;
+uniform vec2 canvas;
+out vec4 frag;
+float hash(vec2 p) {
+    vec3 q=fract(vec3(p.xyx)*.1031);
+    q+=dot(q,q.yzx+33.33);
+    return fract((q.x+q.y)*q.z);
+}
+float noise(vec2 pos){
+    vec2 p=floor(pos), f=fract(pos);
+    f=f*f*(3.-2.*f);
+    return mix(mix(hash(p),hash(p+vec2(1,0)),f.x),
+        mix(hash(p+vec2(0,1)),hash(p+1.),f.x),f.y);
+}
+void main(){
+    vec2 uv=gl_FragCoord.xy/canvas;
+    vec2 p=vec2(uv.x*5.+weather.w*.022,uv.y*9.);
+    float f=.5*noise(p)+.3*noise(p*2.4)+.14*noise(p*5.)+.06*noise(p*11.);
+    float light=clamp(uv.y*.95+.42*f-.41,0.,1.);
+    vec3 sky=mix(vec3(.65,.70,.71),vec3(.13,.25,.34),light);
+    sky=mix(sky,vec3(.19,.25,.29),weather.y*.48);
+    sky+=vec3(.12,.08,.065)*(f-.47);
+    sky*=mix(vec3(1.),vec3(.085,.162,.265),weather.x);
+    sky+=vec3(.38,.13,.05)*sin(weather.x*3.14159)*pow(1.-uv.y,2.);
+    frag=vec4(sky,1.);
+}
+)glsl";
+static const char *wave_vs=R"glsl(#version 330
+in vec3 vertexPosition;
+uniform mat4 mvp;
+uniform vec4 weather;
+out vec3 pos;
+void main(){
+    pos=vertexPosition;
+    float a=.06+.19*weather.y;
+    pos.y+=a*(sin(pos.x*.63+pos.z*.49+weather.w*1.8)
+               +.58*sin(pos.z*1.3+pos.x*.13-weather.w*2.3));
+    gl_Position=mvp*vec4(pos,1.);
 }
 )glsl";
 static const char* depth_fs=R"glsl(#version 330
@@ -136,6 +191,7 @@ void main(){
 )glsl";
 static const char *water_fs=R"glsl(#version 330
 in vec3 pos;
+uniform vec4 weather;
 uniform float t;
 uniform vec3 eye;
 out vec4 frag;
@@ -152,7 +208,12 @@ void main(){
     float f=pow(1.-max(dot(v,n),0.),3.);
     float sp=pow(max(dot(reflect(-v,n),normalize(vec3(-.56,.58,-.51))),0.),100.);
     vec3 color=mix(vec3(.023,.127,.16),vec3(.51,.67,.72),.12+f*.86)+sp*vec3(1,.82,.61);
-    frag=vec4(mix(color,vec3(.58,.69,.72),smoothstep(7.,130.,distance(pos,eye))),1.);
+    color=mix(color,vec3(.58,.69,.72),smoothstep(9.,118.-weather.y*35.,distance(pos,eye)));
+    color*=mix(vec3(1.),vec3(.15,.27,.37),weather.x);
+    color+=vec3(.49,.55,.56)*smoothstep(.24,.41,pos.y)*(.38+.62*f);
+    float reflection=exp(-abs(pos.x+sin(5.*pos.z)*.26)*.93)*exp(-.115*abs(pos.z+4.5));
+    color+=reflection*vec3(.92,.45,.13)*(.26+f);
+    frag=vec4(color,1.);
 }
 )glsl";
 
@@ -168,11 +229,15 @@ void Painter::init(){
     shadow=LoadRenderTexture(2048,2048);
     depth=LoadShaderFromMemory(world_vs,depth_fs);
     surfaces=LoadShaderFromMemory(world_vs,steel_fs);
-    sea=LoadShaderFromMemory(world_vs,water_fs);
+    sky=LoadShaderFromMemory(world_vs,cloud_fs);
+    sea=LoadShaderFromMemory(wave_vs,water_fs);
+    ocean=LoadModelFromMesh(GenMeshPlane(316,316,226,226));
+    ocean.materials[0].shader=sea;
 }
 void Painter::release(){
     for(auto texture:steel) UnloadTexture(texture);
     UnloadShader(depth); UnloadRenderTexture(shadow);
+    UnloadModel(ocean); UnloadShader(sky);
     UnloadShader(surfaces); UnloadShader(sea);
 }
 }

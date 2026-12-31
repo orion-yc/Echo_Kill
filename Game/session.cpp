@@ -20,7 +20,7 @@ namespace ek {
 namespace {
 using Bytes=std::vector<unsigned char>;
 using Clock=std::chrono::steady_clock;
-constexpr unsigned signature=0x3E4b4545;
+constexpr unsigned signature=0x3F4b4545;
 constexpr unsigned saveVersion=11;
 constexpr unsigned limit=65536;
 
@@ -60,6 +60,8 @@ struct Packet {
     void snapshot(Voyage& g,int& slot,unsigned& mask) {
         fields(slot,mask,g.boat,g.course,g.speed,g.helm,g.delivered,g.parcel,g.owner);
         fields(g.lift.y,g.lift.goal,g.lift.riders);
+        field(g.shiftSeconds);
+        if(g.shiftSeconds<0||g.shiftSeconds>3600) throw std::runtime_error("shift clock");
         field(g.held);
         for(auto& delay:g.stalled) field(delay);
         fields(g.landed,g.tow,g.rigAwarded);

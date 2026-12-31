@@ -6,6 +6,7 @@
 
 namespace ek {
 static void geometry(const Voyage& g,Camera3D cam,float t,int mask) {
+    indicators(g,t);
     fittings(g,t);
     industry(g,t);
     const int ending=g.book.stage==3?g.book.route:0;
@@ -74,8 +75,15 @@ void Painter::draw(const Voyage& g,Camera3D cam,float t,int mask) const {
     EndShaderMode();
     EndMode3D();
     EndTextureMode();
-    ClearBackground({145,169,176,255});
-    DrawRectangleGradientV(0,0,1280,480,{40,65,87,255},{166,183,183,255});
+    Vector4 weather{g.darkness(),g.rainfall(),g.outage()?(.78f+.22f*sinf(t*5)):0.f,t};
+    Vector2 pixels{float(GetRenderWidth()),float(GetRenderHeight())};
+    for(auto program:{surfaces,sky,sea})
+        SetShaderValue(program,GetShaderLocation(program,"weather"),&weather,SHADER_UNIFORM_VEC4);
+    SetShaderValue(sky,GetShaderLocation(sky,"canvas"),&pixels,SHADER_UNIFORM_VEC2);
+    ClearBackground({21,32,43,255});
+    BeginShaderMode(sky);
+    DrawRectangle(0,0,int(pixels.x),int(pixels.y),WHITE);
+    EndShaderMode();
     for(auto shader:{surfaces,sea})
         SetShaderValue(shader,GetShaderLocation(shader,"eye"),&cam.position,SHADER_UNIFORM_VEC3);
     SetShaderValue(sea,GetShaderLocation(sea,"t"),&t,SHADER_UNIFORM_FLOAT);
@@ -90,9 +98,7 @@ void Painter::draw(const Voyage& g,Camera3D cam,float t,int mask) const {
     rlActiveTextureSlot(slot);rlEnableTexture(shadow.texture.id);rlActiveTextureSlot(0);
     SetShaderValue(surfaces,GetShaderLocation(surfaces,"depthField"),&slot,SHADER_UNIFORM_INT);
     BeginMode3D(cam);
-    BeginShaderMode(sea);
-    DrawPlane({0,0,0},{460,460},WHITE);
-    EndShaderMode();
+    DrawModel(ocean,{0,0,0},1.f,WHITE);
     BeginShaderMode(surfaces);
     skyline(t,g.book.route==1&&g.book.stage==3);
     geometry(g,cam,t,mask);
@@ -100,6 +106,7 @@ void Painter::draw(const Voyage& g,Camera3D cam,float t,int mask) const {
     EndMode3D();
     for(int i=4;i<=7;i++) {rlActiveTextureSlot(i);rlDisableTexture();}
     rlActiveTextureSlot(0);
+    weather_fx(g,cam,t);
     int last=returned_on(g.book,g.book.day);
     if(!last) last=next_record(g.book,0,-1);
     if(last && cam.position.z>0 && cam.position.z<6.48f &&
