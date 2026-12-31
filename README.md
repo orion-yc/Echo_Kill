@@ -11,6 +11,8 @@
 
 [中文操作说明](Docs/中文操作说明.txt) · [资源与构建](Docs/资源与构建.md) · [已知问题与现场验收](Docs/已知问题.md)
 
+当前交付为 Windows 64 位 RC2 测试版：[验收报告](Docs/验收报告.md) · [证据索引](Docs/证据索引.md) · [现场记录表](Docs/现场记录表.md)。本机 `Builds/Echo_Kill-RC2-win64.zip` 整包解压后运行，源码仓库不上传二进制发行包。
+
 ## Windows 本地开发
 
 在工程根目录打开 PowerShell。首次执行 `.\Scripts\Setup.ps1`，下载并校验锁定的两个便携包；已有压缩包则离线复用。随包提供思源黑体 CN 常规及其 OFL 许可证。不需要配置全局 PATH、安装字体或 IDE。

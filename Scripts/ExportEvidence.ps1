@@ -1,0 +1,103 @@
+param([Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9_-]+$')][string]$Version,
+    [Parameter(Mandatory)][ValidatePattern('^[0-9]{8}-[0-9]{6}$')][string]$Run,
+    [Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9_-]+$')][string]$Extracted)
+. "$PSScriptRoot/Environment.ps1"
+$stage=Join-Path $buildRoot $Version
+$external=Join-Path $buildRoot "解压 验证/$Extracted"
+$reg=Join-Path $stage "UserData/Test/regression-$Run.txt"
+$files=[ordered]@{}
+function Evidence([string]$name,[string]$path){
+    $item=Get-Item -LiteralPath $path
+    if($item.PSIsContainer -or !$item.Length -or $item.Attributes -band [IO.FileAttributes]::ReparsePoint){
+        throw "Invalid evidence: $path"
+    }
+    $files.Add($name,$item.FullName)
+}
+$exe=(Get-FileHash -LiteralPath "$stage/Echo_Kill.exe").Hash
+$log=[IO.File]::ReadAllText($reg)
+if(!$log.StartsWith("SHA256 $exe") -or !$log.Contains('PASS TestPerformance') -or
+    !$log.Contains('PASS 4 instances; 21 receipts per seat') -or
+    !$log.Contains('PASS 1 instances; 21 receipts per seat')){throw 'Incomplete candidate regression'}
+$appZip=Join-Path $buildRoot "Echo_Kill-$Version-win64.zip"
+$appHash=(Get-FileHash -LiteralPath $appZip).Hash
+$app=[IO.Compression.ZipFile]::OpenRead($appZip)
+try {
+    $names=@($app.Entries.FullName)
+    if($names.Count -ne 19 -or $names -match '^UserData/' -or $names -notcontains 'Echo_Kill.exe'){
+        throw 'Unexpected package contents'
+    }
+    foreach($entry in $app.Entries){
+        if($entry.FullName -match '[:\\]|^/|\.\.'){throw 'Invalid member'}
+        $stream=$entry.Open()
+        try { $sum=(Get-FileHash -InputStream $stream).Hash } finally {$stream.Dispose()}
+        foreach($location in $stage,$external){
+            if((Get-FileHash -LiteralPath "$location/$($entry.FullName)").Hash -cne $sum) {
+                throw "Different file in package: $($entry.FullName)"
+            }
+        }
+    }
+} finally { $app.Dispose() }
+Evidence 'regression.txt' $reg
+Evidence 'game-SHA256.txt' "$stage/SHA256.txt"
+$test="$stage/UserData/Test"
+foreach($file in 'boot.log','resume.log','recovery.log','audio.log','harbor.wav','invite.log',
+        'host.log','peer.log','relay.log','relay-host.log','relay-peer.log','Preferences/check.log',
+        'Interface/boot.log','Interface/keys.png','Interface/ui-16.png','Interface/ui-19.png',
+        'title.png','view.png','chart.png','orders.png','trip-01.png','trip-05.png','crew-front.png',
+        'crew-tools.png','dock-before.png','dock-after.png','day-counter.png','storm-return.png',
+        'blackout.png','inspection.png','ending-1.png','ending-2.png','ending-3.png','ending-4.png'){
+    Evidence "Test/$file" "$test/$file"
+}
+foreach($n in 2,3,4){
+    foreach($i in 0..($n-1)){
+        $name="fleet-$n-$i.log"
+        Evidence "Test/$name" "$test/$name"
+    }
+}
+foreach($n in 1,4) {
+    $id=[regex]::Match($log,"Passage-$n-[0-9]+").Value
+    if(!$id){throw "Missing $n player record"}
+    foreach($i in 0..($n-1)){
+        foreach($file in 'week-1.log','week-2.log','week-3.log','day-8.png','day-21.png'){
+            Evidence "$id/$i/$file" "$test/$id/$i/$file"
+        }
+    }
+}
+$summary=[regex]::Match($log,'report-[0-9]{8}-[0-9]{6}\.txt').Value
+if(!$summary){throw 'Missing performance report'}
+$report="$test/Performance/$summary"
+Evidence "Performance/$summary" $report
+$performance=[IO.File]::ReadAllText($report)
+if(!$performance.StartsWith("SHA256 $exe") -or [regex]::Matches($performance,'budget=PASS').Count -ne 4){
+    throw 'Unverified measurements'
+}
+foreach($match in [regex]::Matches($performance,'port=([0-9]+)')){
+    $id=$match.Groups[1].Value
+    foreach($file in 'frames.csv','measurement.log','gpu-MiB.txt','scene.png'){
+        Evidence "Performance/$id/$file" "$test/Performance/$id/$file"
+    }
+}
+foreach($name in 'boot.log','Interface/boot.log','resume.log','invite.log','host.log','peer.log'){
+    Evidence "Extracted/Test/$name" "$external/UserData/Test/$name"
+}
+Evidence 'Extracted/Player/boot.log' "$external/UserData/Player/boot.log"
+Evidence 'Extracted/Player/campaign.ek' "$external/UserData/Player/campaign.ek"
+$out=Join-Path $buildRoot "Echo_Kill-$Version-evidence.zip"
+$tmp="$out.$([guid]::NewGuid().ToString('N')).tmp"
+$zip=[IO.Compression.ZipFile]::Open($tmp,[IO.Compression.ZipArchiveMode]::Create)
+try {
+    foreach($name in $files.Keys){
+        [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip,$files[$name],$name)
+    }
+    $index=[IO.StreamWriter]::new($zip.CreateEntry('SHA256.txt').Open())
+    try {
+        $index.WriteLine("Game ZIP: $appHash")
+        $index.WriteLine("EXE: $exe")
+        foreach($name in $files.Keys) {
+            $index.WriteLine("$((Get-FileHash -LiteralPath $files[$name]).Hash)  $name")
+        }
+    } finally { $index.Dispose() }
+} finally { $zip.Dispose() }
+Move-Item -LiteralPath $tmp -Destination $out -Force
+Write-Host "$($files.Count) evidence files. All 19 package files match the tested build and independent extraction."
+Get-FileHash -LiteralPath $appZip,$out | Format-List Hash,Path
