@@ -108,19 +108,21 @@ void contract_ui(Font ui,const Voyage& w,int me) {
         text(TextFormat("%s   /   %s",j.extended?"已退订金":"正常期限",j.battery?"堤灯熄灭":"堤灯保留"),
             368,425,18,RAYWHITE);
         text(j.campaign?(me==0?"R  确认结果，继续第八天":"等待房主确认结果"):
-           me==0?"R  重开试航      ESC  菜单":"等待房主重开      ESC  菜单",368,503,18,RAYWHITE);
+           me==0?"R  回到试航前的作坊      ESC  菜单":"等待房主返回作坊      ESC  菜单",368,503,18,RAYWHITE);
         return;
     }
     if(!j.live) {
         if(!me && w.can_begin()) {
-            DrawRectangle(35,126,373,42,panel);
-            text("R   接取限时委托：停电前的九十秒",49,138,18,gold);
+            const int y=prefs.tips?362:126;
+            DrawRectangle(35,y,382,38,panel);
+            text("R   可选练习：九十秒试航，不计入航程",49,float(y+9),16,{171,197,198,255});
         }
         return;
     }
     DrawRectangle(521,26,238,46,panel);
     text(TextFormat("余时  %03d   /   退潮",int(ceilf(j.remaining))),541,37,21,gold);
     if(j.campaign) text(j.reserved?"已用储备交货":"柜台 T 交两箱储备",48,137,18,gold);
+    else text(!me?"练习中    B  退出试航，回到原进度":"练习中    房主可结束试航",48,137,18,gold);
     auto extra=w.alternative(me);
     static const char* names[]={"","退订金 4 币，延期 18 秒","启用备用电池，堤防 -2",
                                 "拆下控制芯，放弃整机","将控制芯交回柜台"};
@@ -194,6 +196,7 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
     bool routes=false;
     int batch=0;
     int historyDay=1;
+    Voyage beforeTrial;
     Session net;
     if(perf&&!perf->open(net)) return 113;
     if(fallback) net.notice="主档不可读，已找到最近有效备份";
@@ -305,7 +308,7 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
     bool poll=false;
     const int sequence[]={0,KEY_F9,KEY_RIGHT,KEY_RIGHT,KEY_DOWN,KEY_LEFT,KEY_TAB,
         KEY_DOWN,KEY_DOWN,KEY_DOWN,KEY_DOWN,KEY_DOWN,KEY_ENTER,KEY_H,KEY_F10,0,
-        KEY_ENTER,KEY_B,KEY_THREE,KEY_ENTER,KEY_M,KEY_ESCAPE,KEY_N,KEY_TAB,KEY_ENTER,KEY_ESCAPE,
+        KEY_ENTER,KEY_B,KEY_THREE,KEY_B,KEY_R,KEY_F,KEY_B,KEY_B,KEY_ENTER,KEY_M,KEY_ESCAPE,KEY_N,KEY_TAB,KEY_ENTER,KEY_ESCAPE,
         KEY_TAB,KEY_B,KEY_ESCAPE,KEY_F9,KEY_TAB,0};
     int step=0,prior=0;
     while (!WindowShouldClose()) {
@@ -352,7 +355,7 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
             painter.draw(world,{{-9,5,-13},{4,2,0},{0,1,0},52,CAMERA_PERSPECTIVE},t,net.present);
             begin_ui();
             options.draw(ui);
-            if(interfaceTest&&step==61) captured=capture(data,"keys.png");
+            if(interfaceTest&&step==71) captured=capture(data,"keys.png");
             EndMode2D();
             EndDrawing();
             poll=false;
@@ -435,6 +438,7 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
             market=!market;
         const unsigned myBit=1u<<viewed;
         auto update=[&](Controls cmd){
+            if(cmd.start&&!viewed&&world.can_begin())beforeTrial=world;
             if(!menu&&!ledger&&!chart&&!market&&!routes&&!world.job.phase&&!world.job.ended) {
                 cmd.barter=tapped(KEY_T);
                 if(tapped(KEY_X)) cmd.machine=4;
@@ -549,9 +553,14 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
             auto d=testing?Vector2{}:GetMouseDelta();
             yaw+=d.x*.00003f*prefs.sensitivity;
             pitch=std::clamp(pitch+d.y*.000028f*prefs.sensitivity,-.3f,1.13f);
-            if(world.job.ended && viewed==0 && tapped(KEY_R)) {
+            if(!viewed&&!world.council.paused(net.present)&&
+               ((world.job.ended&&tapped(KEY_R))||
+                ((!world.job.campaign&&(world.job.live||world.job.ended))&&tapped(prefs.keys[Book])))) {
                 if(world.job.campaign) {world.file_result();ledger=true;continue;}
-                world=Voyage{};
+                beforeTrial.held=world.held;
+                world=beforeTrial;
+                world.council.ready=world.council.pause=0;
+                buyer=world.book.assignedBuyer;
                 yaw=0; pitch=.39f;
                 continue;
             }
@@ -637,20 +646,23 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
                 me.zone==Zone::Wreck ? "寻找带有批签的封箱" : "走到双灯之间，登上小艇";
             label(guide?"按 B 打开账本，查看三封委托":task,50,63,24,RAYWHITE);
             if(guide&&world.can_begin()&&!ledger&&!chart) {
-                DrawRectangle(34,192,447,161,{10,24,29,229});
-                DrawRectangle(34,192,4,161,amber);
-                label("先保住这间铺子",55,213,22,amber);
-                label("四人已排好班，今天能做两箱一级货。",55,252,18,RAYWHITE);
-                label("按 1、2、3 选一家，回车开工并交货。",55,282,18,RAYWHITE);
-                label(net.present==1?"每天扣租 7 币。第七夜至少余 60 币。":
-                    "联机先按空格准备，再由房主收工。",55,312,17,amber);
+                DrawRectangle(34,127,436,178,{10,24,29,233});
+                DrawRectangle(34,127,4,178,amber);
+                label("第七夜前留下 60 币，守住海堤",55,146,20,amber);
+                const auto preview=world.book.forecast();
+                label(preview.issue!=Issue::None?"班表需要调整，在账本查看缺口。":
+                    preview.common<2?"货物不足，用 F1 至 F4 调整排班。":
+                    "四人班表已就绪，可以交出两箱货。",55,187,17,RAYWHITE);
+                label(net.present==1?"1、2、3 选买家，回车交货并收工。":
+                    "1、2、3 投票，空格准备，房主回车。",55,220,17,RAYWHITE);
+                label("每天扣租 7 币，账本能预估夜末余款。",55,258,16,amber);
             }
             if(net.mode!=Session::Offline) team_status(ui,world,net.present,viewed);
             if(net.mode==Session::Host) label(TextFormat("房间码  %s",net.code.c_str()),955,163,18,amber);
             if(net.mode==Session::Offline&&!world.job.live)
                 label("F2 - F4  接管伙伴",956,53,17,amber);
             if(net.mode!=Session::Offline&&!world.book.rescued&&!world.book.worked&&!world.job.live)
-                label("额外委托  /  搜救沉船右舷",34,guide?367:172,17,amber);
+                label("额外委托  /  搜救沉船右舷",34,guide?413:172,17,amber);
             power_status(ui,world.grid);
             weather_hud(ui,world);
             if(world.target(viewed)==Act::Bench) bench_ui(ui,world);
@@ -732,8 +744,11 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
             if(!capture(data,TextFormat("day-%d.png",world.book.day))) return 107;
             frame=world.book.day;
         }
-        if(interfaceTest&&step%2&&step>=31&&step<=49) {
-            if(step==49&&(!history||!chart||batch!=1||trace(world.book,batch).code!=70013))return 115;
+        if(interfaceTest&&step%2&&step>=31&&step<=59) {
+            if(step==43&&(!world.job.live||!world.job.extended||world.job.cash!=4))return 119;
+            if(step==47&&(!ledger||world.job.live||world.job.extended||world.book.cash!=8||
+                world.book.parts!=2||world.book.assignedBuyer!=2))return 120;
+            if(step==59&&(!history||!chart||batch!=1||trace(world.book,batch).code!=70013))return 115;
             if(!capture(data,TextFormat("ui-%d.png",step/2)))return 116;
         }
         if (smoke && frame>=8)
@@ -757,7 +772,7 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
         if(!captured||!stored.load(data)||stored.keys[Use]!=KEY_H||stored.quality!=0||
            GetScreenWidth()!=1920||GetScreenHeight()!=1080||world.book.day!=2||
            world.book.cash!=16||world.book.receipts[0].buyer!=2||!menu||!options.keyboard) return 105;
-        log<<"1080p low, E -> H, D1 shipyard sold, chart closed, D2 cash=16, history -> 70013, settings reopened PASS"<<std::endl;
+        log<<"1080p low, E -> H, trial delay 4 -> restored 8 and vote, D1 shipyard sold, D2 cash=16, history -> 70013, settings reopened PASS"<<std::endl;
     }
     if(smoke) {
         Voyage view;

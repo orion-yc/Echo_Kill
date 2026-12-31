@@ -109,6 +109,11 @@ void Voyage::tick(int seat,Controls pad,float dt) {
     if(book.stage==3) return;
     if((pad.use||pad.special)&&final_action(seat,pad.special)) return;
     if(lift.riders&(1u<<seat)) return;
+    if(pad.start && seat==0 && can_begin()) {
+        council.ready=0;
+        job.live=true;
+        return;
+    }
     if(!book.settled && online!=1 && (council.ready&(1u<<seat))) return;
     if(pad.duty>=0 && pad.duty<4 && pad.day==book.day && !job.live &&
        controller(pad.duty,online)==seat) {
@@ -117,7 +122,6 @@ void Voyage::tick(int seat,Controls pad,float dt) {
             if(book.assign(pad.duty,Work((old+n)%int(Work::Count)))) break;
         return;
     }
-    if(pad.start && seat==0 && can_begin()) { job.live=true; return; }
     if((pad.use||pad.special||pad.machine||pad.barter||pad.drop) && target(seat)!=Act::None) {
         p.lastStep=p.pos;
         p.gesture=int(target(seat));

@@ -125,6 +125,14 @@ bool power_check(std::string& result) {
     return true;
 }
 bool contract_check(std::string& result) {
+    Voyage ready;
+    ready.online=ready.council.ready=3;
+    ready.tick(0,{.start=true},.016f);
+    ready.crew[1].pos={-2,1.2f,3.5f};
+    ready.tick(1,{.use=true},.016f);
+    if(!ready.job.live||ready.council.ready||ready.grid.feed!=1){
+        result="trial locked by previous ready votes";return false;
+    }
     for(int path=0;path<5;path++) {
         result="route "+std::to_string(path);
         Voyage w;

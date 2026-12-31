@@ -41,9 +41,9 @@ Evidence 'game-SHA256.txt' "$stage/SHA256.txt"
 $test="$stage/UserData/Test"
 foreach($file in 'boot.log','resume.log','recovery.log','audio.log','harbor.wav','invite.log',
         'host.log','peer.log','relay.log','relay-host.log','relay-peer.log','Preferences/check.log',
-        'Interface/boot.log','Interface/keys.png','Interface/ui-16.png','Interface/ui-19.png',
+        'Interface/boot.log','Interface/keys.png','Interface/ui-16.png','Interface/ui-21.png','Interface/ui-23.png',
         'title.png','view.png','chart.png','history.png','chart-reopened.png','chart-closed.png',
-        'Interface/ui-24.png','orders.png','orders-return.png','orders-inspection.png','orders-short.png',
+        'Interface/ui-24.png','Interface/ui-29.png','orders.png','orders-return.png','orders-inspection.png','orders-short.png',
         'trip-01.png','trip-05.png','crew-front.png',
         'crew-tools.png','dock-before.png','dock-after.png','day-counter.png','storm-return.png',
         'blackout.png','inspection.png','ending-1.png','ending-2.png','ending-3.png','ending-4.png'){
