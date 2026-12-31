@@ -142,7 +142,7 @@ int Passage::input(const Voyage& g,const Session& net,bool menu,bool entering,bo
                <<" witness="<<b.witness<<" time="<<now-start<<std::endl;
             if(week==3&&(b.route!=route||b.witness!=(plan==3)))return fail("wrong ending");
         }
-        if(now-doneAt>(host?1.2:2.6)) return 1;
+        if(now-doneAt>(week==3?(host?6.5:8.):(host?1.2:2.6)))return 1;
         return key(0);
     }
     const auto& p=g.crew[seat].pos;

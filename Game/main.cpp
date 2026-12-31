@@ -370,6 +370,8 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
         KEY_TAB,KEY_B,KEY_ESCAPE,KEY_F9,KEY_TAB,0};
     const int saveSequence[]={0,KEY_C,KEY_THREE,KEY_ENTER,0,KEY_E,KEY_ESCAPE,KEY_F8,KEY_C,0};
     int step=0,prior=0;
+    float endingStarted=-1;
+    int endingSeen=0;
     while (!WindowShouldClose()) {
         // Transitions which skip EndDrawing must still consume the last key edge.
         if(poll) PollInputEvents();
@@ -645,17 +647,16 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
         BeginDrawing();
         Camera3D cam=menu ? Camera3D{{-9,4.9f+.08f*sinf(t),-13},{4,2,0},{0,1,0},52,CAMERA_PERSPECTIVE} :
             follow(world,viewed,yaw,pitch);
-        if(!menu&&world.book.stage==3){
-            if(world.book.route==1) cam={{11,13,-6},{3,1,-47},{0,1,0},55,CAMERA_PERSPECTIVE};
-            if(world.book.route==2) cam={{-24+sinf(t*.18f)*4,13,29},{4,5,-6},{0,1,0},48,CAMERA_PERSPECTIVE};
-            if(world.book.route==3) cam={{-10,3.6f,-16},{-3,1,-12},{0,1,0},48,CAMERA_PERSPECTIVE};
-        }
+        int ending=world.book.stage==3?world.book.route:0;
+        if(ending!=endingSeen){endingStarted=t;endingSeen=ending;}
+        float age=ending?(smoke?5.5f:std::max(0.f,t-endingStarted)):0.f;
+        if(!menu&&ending)cam=departure_camera(ending,age);
         if(!testing||perf) audio.listen(world,viewed,yaw,prefs.sound,menu||world.council.paused(net.present));
         if(!menu&&!ledger&&!chart&&!world.book.route&&!world.council.paused(net.present)){
             float amount=me.driving?.09f*world.rainfall()+.005f*fabsf(world.speed):me.walking?.037f:0;
             cam.target.y+=amount*prefs.shake*.01f*sinf(t*(me.driving?3.5f:me.running?14.f:9.4f));
         }
-        painter.draw(world,cam,t,menu?int(net.present):15);
+        painter.draw(world,cam,t,menu?int(net.present):15,age);
         begin_ui();
         auto label = [&](const char* text,float x,float y,float size,Color c) {
             auto display=menu?std::string(text):prefs.hint(text);
@@ -830,7 +831,7 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
             if(writeError||!menu||!restore_book(data,disk)||disk.route!=3||disk.stage!=1||
                !capture(data,"saved.png"))return 122;
         }
-        if(passage&&passage->doneAt>0&&frame!=world.book.day) {
+        if(passage&&passage->doneAt>0&&frame!=world.book.day&&(!ending||age>=5.2f)) {
             if(!capture(data,TextFormat("day-%d.png",world.book.day))) return 107;
             frame=world.book.day;
         }
@@ -880,6 +881,15 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
     }
     if(smoke) {
         Voyage view;
+        for(int i=1;i<=4;++i){
+            Voyage opener;
+            if(!restore_book(data/"Votes"/("ending-"+std::to_string(i)),opener.book))return 139;
+            BeginDrawing();
+            painter.draw(opener,departure_camera(opener.book.route,.1f),7.f,15,.1f);
+            finale_ui(ui,opener,0);
+            captured &= capture(data,TextFormat("departure-%d.png",i));
+            EndDrawing();
+        }
         Ledger cases;
         if(!restore_book(data/"Inquiries"/"Reopened",cases))return 117;
         for(int i=0;i<3;++i) {

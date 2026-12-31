@@ -21,8 +21,12 @@ struct Painter {
     void init(int quality=1);
     void detail(int quality);
     void release();
-    void draw(const Voyage& g, Camera3D camera, float t, int count) const;
+    void draw(const Voyage& g, Camera3D camera, float t, int count,float endTime=0) const;
 };
+void tug_hull();
+void lower_quarter(float age);
+Vector3 escape_skiff(float age);
+Camera3D departure_camera(int route,float age);
 void weather_fx(const Voyage& g,const Camera3D& camera,float t);
 void weather_hud(Font font,const Voyage& g);
 void indicators(const Voyage& g,float t);

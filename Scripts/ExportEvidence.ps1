@@ -143,6 +143,9 @@ if($log.Contains('VerifiedEnding ')){
     if(!$log.Contains('PASS four independent solo endings including both witness outcomes')){
         throw 'Missing complete ending matrix'
     }
+    foreach($scenario in 1..4){
+        Evidence "Test/departure-$scenario.png" "$test/departure-$scenario.png"
+    }
     foreach($branch in 'Harbor','Shipyard','TakeWitness','LeaveWitness'){
         $id=[regex]::Match($log,"VerifiedEnding $branch (Passage-1-\d+)").Groups[1].Value
         if(!$id){throw "Missing $branch voyage"}

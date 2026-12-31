@@ -53,7 +53,9 @@ void finale_ui(Font ui,const Voyage& g,int seat) {
             fabsf(goal.y-p.y)<.5f?"同层":goal.y>p.y?"上楼":"下楼"),42,112,16,gold);
         return;
     }
-    DrawRectangleGradientH(0,0,1280,720,navy,{0,4,9,96});
+    DrawRectangleGradientH(0,0,721,720,navy,{7,17,23,0});
+    DrawRectangleGradientH(0,284,690,135,{7,17,23,173},{7,17,23,0});
+    DrawRectangle(90,142,52,4,gold);
     label("ECHO_KILL    /    第 21 夜",89,167,21,gold);
     label(titles[b.route-1],85,218,57,RAYWHITE);
     const char* line=b.route==1?"一盏灯接着一盏。电流越过断桥，抵达被放弃的下层区。":

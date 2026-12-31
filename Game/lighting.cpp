@@ -33,6 +33,7 @@ uniform sampler2D normalMap;
 uniform sampler2D roughMap;
 uniform mat4 sunSpace;
 uniform vec4 weather;
+uniform vec2 story;
 out vec4 frag;
 float lightVisibility(vec3 n){
     vec4 projected=sunSpace*vec4(pos+n*.024,1.);
@@ -134,6 +135,17 @@ void main(){
     diffuse+=tasklight(n,vec3(13,11.93,5.31))*.86;
     diffuse+=tasklight(n,vec3(19,4.,-33.))*.9;
     diffuse+=tasklight(n,vec3(1.5,2.2,-3.6))*.7;
+    if(story.x==1.){
+        float localX=mod(pos.x+34.725,7.45)-3.725;
+        float group=round((pos.x+31.)/7.45);
+        if(group>=0.&&group<5.&&pos.z < -54.&&pos.z > -66.&&story.y>.38+group*.79)
+            diffuse+=.82*tasklight(n,vec3(pos.x-localX,4.7,-57.7-1.3*sin(group*1.75)));
+    }else if(story.x==2.){
+        diffuse+=tasklight(n,vec3(4,3,-12.5))+tasklight(n,vec3(10,3,-12.5));
+    }else if(story.x==3.){
+        float bow=-8.25-13.*(1.-exp(-story.y*.1));
+        diffuse+=.85*tasklight(n,vec3(-4.9,2.4,bow-1.1))+1.32*tasklight(n,vec3(-5.4,3.1,-4.9));
+    }
     if(blackout>.01) {
         vec3 red=vec3(1.8,.075,.012)*blackout;
         diffuse+=red*(tasklight(n,vec3(-2.67,3.71,3.55))+tasklight(n,vec3(13.5,7.6,3.9)));
@@ -167,6 +179,7 @@ void main(){
     if((tint.r>.98 && tint.g>.62)||(tint.b>.98 && tint.g>.83)) color=tint.rgb*1.28;
     if(tint.r>.98&&tint.g<.15) color=vec3(1.,.085,.025);
     float fog=1.-exp(-(.014+.021*rain)*max(0.,distance(eye,pos)-7.));
+    if(story.x>0.)fog*=.56;
     if(tint.r>.98) fog*=.51;
     frag=vec4(mix(color,mix(vec3(.56,.65,.68),vec3(.064,.12,.17),dusk),fog),1.);
 }
@@ -222,6 +235,7 @@ void main(){
 static const char *water_fs=R"glsl(#version 330
 in vec3 pos;
 uniform vec4 weather;
+uniform vec2 story;
 uniform vec4 wake;
 uniform float t;
 uniform vec3 eye;
@@ -244,6 +258,26 @@ void main(){
     color+=vec3(.49,.55,.56)*smoothstep(.24,.41,pos.y)*(.38+.62*f);
     float reflection=exp(-abs(pos.x+sin(5.*pos.z)*.26)*.93)*exp(-.115*abs(pos.z+4.5));
     color+=reflection*vec3(.92,.45,.13)*(.26+f);
+    if(story.x==1.){
+        float group=round((p.x+31.)/7.45);
+        float distanceZ=p.y+57.+1.3*sin(group*1.75);
+        if(group>=0.&&group<5.&&story.y>.38+group*.79&&distanceZ>0.){
+            float band=abs(p.x+31.-group*7.45+.58*r.x+.11*r.y);
+            float lights=exp(-.27*band*band-.18*distanceZ);
+            color+=vec3(1.,.52,.19)*lights*(.38+.36*sin(r.y*7.+p.y));
+        }
+    }
+    if(story.x==2.){
+        float side=abs(p.x-7.);
+        float along=p.y+13.1;
+        float chine=3.75+10.97*(1.-exp(-max(0.,along)*.36));
+        float curl=abs(side-chine-.15*sin(3.*along-7.*t)-.23*r.x);
+        float bowWave=(1.-smoothstep(.04,1.5,curl))*smoothstep(-.4,.7,along);
+        float stern=smoothstep(9.2,11.,p.y)*(1.-smoothstep(19.,39.,p.y))*
+                    (1.-smoothstep(9.,15.,side));
+        float swell=.56+.21*sin(p.y*6.-t*12.+r.x*3.)+.19*sin(21.*p.x+r.y*5.);
+        color=mix(color,vec3(.78,.87,.84),clamp((bowWave+stern)*swell,0.,.9));
+    }
     vec2 local=pos.xz-wake.xy;
     vec2 rear=vec2(-sin(wake.z),cos(wake.z))*sign(wake.w);
     float back=dot(local,rear),across=abs(dot(local,vec2(rear.y,-rear.x)));

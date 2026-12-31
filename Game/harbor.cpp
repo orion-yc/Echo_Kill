@@ -33,21 +33,12 @@ void GeometryCache::release(){
     if(batch.vertexBuffer) rlUnloadRenderBatch(batch);
     *this={};
 }
-static void geometry(const Voyage& g,Camera3D cam,float t,int mask) {
+static void geometry(const Voyage& g,Camera3D cam,float t,int mask,float age) {
     indicators(g,t);
     buoys(t);
     instruments(g,t);
     const int ending=g.book.stage==3?g.book.route:0;
-    if(ending==2) {
-        DrawCube({5,-.28f,2},34,1.3f,14,{40,54,61,255});
-        for(float x:{-6.f,4.f,14.f}) {
-            DrawCylinderEx({x,.05f,9.4f},{x,.05f,12.55f},.64f,.86f,16,{44,58,60,255});
-            for(int i=0;i<12;i++) {
-                float z=fmodf(t*6.f+i*1.3f,16.f);
-                DrawSphereEx({x+sinf(i*3.f),.03f,12.f+z},.14f+z*.037f,5,8,{154,194,204,255});
-            }
-        }
-    }
+    if(ending==1)lower_quarter(age);
     dock_model(g);
     if(g.book.sign){
         const Color styles[]={{197,142,69,255},{84,203,169,255},{228,138,63,255},{123,111,191,255}};
@@ -56,17 +47,38 @@ static void geometry(const Voyage& g,Camera3D cam,float t,int mask) {
     }
     lift_model(g.lift);
     shop_model(g,t);
-    if(g.book.route==3 && ((g.book.stage==1)||(g.book.stage>=2&&!g.book.witness)))
+    if(g.book.route==3 && (g.book.stage==1||(g.book.stage==2&&!g.book.witness)))
         worker({2.7f,1.2f,5.3f},PI,0,3,false);
-    market_model(g.book);
-    wreck_model();
-    rigging_model(g);
+    if(ending!=2) {
+        market_model(g.book);
+        wreck_model();
+        rigging_model(g);
+    }
     if(g.rescue_open())
         worker({2.75f,1.2f,-45.25f},PI,0,3,false);
+    if(ending==2){
+        // The camera is fixed to the hull; paired harbour markers move aft.
+        for(float bank:{-1.f,1.f})for(int n=0;n<5;++n){
+            float x=7+bank*18.35f;
+            float z=fmodf(8.6f+age*2.86f+n*13,65)-24;
+            float y=.22f+.105f*sinf(t*2.f+n*3.f);
+            DrawCylinder({x,y-.6f,z},.53f,.66f,.88f,14,{164,73,32,255});
+            DrawCylinder({x,y+.2f,z},.17f,.36f,.84f,10,{208,171,85,255});
+            DrawCylinder({x,y+1.f,z},.067f,.085f,.92f,8,{43,57,61,255});
+            DrawSphereEx({x,y+2.f,z},.17f,7,10,{255,191,84,255});
+        }
+        for(int i=0;i<4;++i)
+            worker({2.45f+1.35f*i,1.18f,-8.8f+.35f*(i%2)},-.46f,0,i,false);
+        return;
+    }
     if (ending==3) {
-        boat_model({-5,.62f,-12},0,t);
-        worker({-5,.62f,-12},0,0,0,false);
-        if(g.book.witness) worker({-5,.62f,-10.94f},0,0,3,false);
+        auto boat=escape_skiff(age);
+        boat_model(boat,0,t);
+        boat.y+=.05f+.045f*sinf(t*2.7f);
+        worker(boat,0,0,0,false,0,0,true);
+        if(g.book.witness) worker(Vector3Add(boat,{.19f,0,1.04f}),-.85f,0,3,false);
+        else worker({-4.15f,1.2f,-3.8f},-.1f,0,3,false);
+        return;
     } else boat_model(g.boat,g.course,t);
     if(g.owner==-1) cargo({g.parcel.x,g.parcel.y+.3f,g.parcel.z});
     if(g.delivered) cargo({-.6f,2.64f,6.5f});
@@ -89,7 +101,7 @@ static void geometry(const Voyage& g,Camera3D cam,float t,int mask) {
         }
     }
 }
-void Painter::draw(const Voyage& g,Camera3D cam,float t,int mask) const {
+void Painter::draw(const Voyage& g,Camera3D cam,float t,int mask,float endTime) const {
     // rlLoadRenderBatch binds the current shader's attribute indices. The depth
     // shader only consumes position; create all arrays under the full layout.
     if(!structure.batch.vertexBuffer){
@@ -105,22 +117,24 @@ void Painter::draw(const Voyage& g,Camera3D cam,float t,int mask) const {
     BeginMode3D(sun);
     Matrix vp=MatrixMultiply(rlGetMatrixModelview(),rlGetMatrixProjection());
     BeginShaderMode(depth);
-    int key=g.book.warehouse*4+g.book.bench.symbol;
+    const int end=g.book.stage==3?g.book.route:0;
+    int key=g.book.warehouse*4+g.book.bench.symbol+(end==2?32:0);
     if(structure.variant!=key){
         structure.begin();
         dock_base();
-        rigging_base();
+        if(end==2)tug_hull();else rigging_base();
         fittings(g);
         industry(g);
         structure.end(key);
     } else structure.draw(depth);
     actors.begin();
-    geometry(g,cam,t,mask);
+    geometry(g,cam,t,mask,endTime);
     actors.end(0);
     EndShaderMode();
     EndMode3D();
     EndTextureMode();
     Vector4 weather{g.darkness(),g.rainfall(),g.outage()?(.78f+.22f*sinf(t*5)):0.f,t};
+    if(end)weather={end==1?.68f:end==2?.31f:.82f,end==3?.38f:.12f,0,t};
     Vector2 pixels{float(GetRenderWidth()),float(GetRenderHeight())};
     for(auto program:{surfaces,sky,sea})
         SetShaderValue(program,GetShaderLocation(program,"weather"),&weather,SHADER_UNIFORM_VEC4);
@@ -133,6 +147,13 @@ void Painter::draw(const Voyage& g,Camera3D cam,float t,int mask) const {
         SetShaderValue(shader,GetShaderLocation(shader,"eye"),&cam.position,SHADER_UNIFORM_VEC3);
     SetShaderValue(sea,GetShaderLocation(sea,"t"),&t,SHADER_UNIFORM_FLOAT);
     Vector4 wake{g.boat.x,g.boat.z,g.course,g.speed};
+    if(end==3){
+        auto p=escape_skiff(endTime);
+        wake={p.x,p.z,0,4.6f*expf(-endTime*.1f)};
+    }
+    Vector2 story{float(end),endTime};
+    for(auto program:{surfaces,sea})
+        SetShaderValue(program,GetShaderLocation(program,"story"),&story,SHADER_UNIFORM_VEC2);
     SetShaderValue(sea,GetShaderLocation(sea,"wake"),&wake,SHADER_UNIFORM_VEC4);
     SetShaderValueMatrix(surfaces,GetShaderLocation(surfaces,"sunSpace"),vp);
     const char* maps[]={"coatMap","normalMap","roughMap"};
@@ -149,7 +170,7 @@ void Painter::draw(const Voyage& g,Camera3D cam,float t,int mask) const {
     BeginShaderMode(surfaces);
     structure.draw(surfaces);
     actors.draw(surfaces);
-    const int lit=g.book.route==1&&g.book.stage==3;
+    const int lit=end==1&&endTime>3.6f;
     if(district.variant!=lit) {
         district.begin();
         skyline(t,lit,false);
@@ -160,7 +181,8 @@ void Painter::draw(const Voyage& g,Camera3D cam,float t,int mask) const {
     EndMode3D();
     for(int i=4;i<=7;i++) {rlActiveTextureSlot(i);rlDisableTexture();}
     rlActiveTextureSlot(0);
-    weather_fx(g,cam,t);
+    if(!end)weather_fx(g,cam,t);
+    if(end)return;
     if(cam.position.z<-29.f&&g.rescue_open()){
         const Vector3 signal{2.75f,3.38f,-45.25f};
         const auto front=Vector3Normalize(Vector3Subtract(cam.target,cam.position));
