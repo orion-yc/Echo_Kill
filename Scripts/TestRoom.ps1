@@ -1,9 +1,11 @@
-param([ValidatePattern('^[A-Za-z0-9_-]+$')][string]$Version='Dev',[switch]$NoBuild,[switch]$Relay)
+param([ValidatePattern('^[A-Za-z0-9_-]+$')][string]$Version='Dev',[switch]$NoBuild,[switch]$Relay,
+    [ValidatePattern('^[A-Za-z0-9_-]+$')][string]$Extracted)
 . "$PSScriptRoot/Environment.ps1"
 if (!$NoBuild) { & "$PSScriptRoot/Build.ps1" -Version $Version }
-$exe=Join-Path $buildRoot "$Version/Echo_Kill.exe"
+$source=if($Extracted) { Join-Path $buildRoot "解压 验证/$Extracted" } else { Join-Path $buildRoot $Version }
+$exe=Join-Path $source 'Echo_Kill.exe'
 $port=Get-Random -Minimum 32000 -Maximum 48000
-$logDir=Join-Path $buildRoot "$Version/UserData/Test"
+$logDir=Join-Path $source 'UserData/Test'
 $begin=[datetime]::UtcNow
 $prefix=''
 if ($Relay) {

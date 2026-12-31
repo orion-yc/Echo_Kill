@@ -63,6 +63,11 @@ $exe = Join-Path $outputDir 'Echo_Kill.exe'
 if ($LASTEXITCODE) { throw 'Link failed' }
 Copy-Item -LiteralPath "$engineRoot/LICENSE" -Destination "$outputDir/raylib-LICENSE.txt"
 $materialDir=Get-LocalFolder "Builds/$Version/Content/Steel"
+$notices=Get-LocalFolder "Builds/$Version/Content/Licenses"
+Copy-Item -LiteralPath "$toolRoot/LICENSE.TXT" -Destination "$notices/LLVM.txt"
+foreach($lib in 'MinGW-w64','MinGW-w64-runtime','winpthreads') {
+    Copy-Item -LiteralPath "$toolRoot/x86_64-w64-mingw32/share/mingw32/COPYING.$lib.txt" -Destination $notices
+}
 Copy-Item -LiteralPath "$root/Assets/SOUND.txt" -Destination "$outputDir/Content"
 $fontDir=Get-LocalFolder "Builds/$Version/Content/Fonts"
 foreach($line in Get-Content -LiteralPath "$root/Assets/FONT.txt" -Encoding UTF8) {
@@ -73,7 +78,11 @@ foreach($line in Get-Content -LiteralPath "$root/Assets/FONT.txt" -Encoding UTF8
     }
 }
 Copy-Item -LiteralPath "$root/Assets/FONT.txt" -Destination $fontDir
-foreach($item in 'Diffuse.jpg','nor_gl.jpg','Rough.jpg','SOURCE.txt') {
+foreach($item in 'Diffuse.jpg','nor_gl.jpg','Rough.jpg') {
+    $hash=(Get-FileHash -LiteralPath "$root/Assets/Steel/$item").Hash
+    $expected='^'+[regex]::Escape($item)+'\s+'+$hash+'$'
+    if(!(Select-String -LiteralPath "$root/Assets/Steel/SOURCE.txt" -Pattern $expected)){throw "Steel texture changed: $item"}
     Copy-Item -LiteralPath "$root/Assets/Steel/$item" -Destination $materialDir
 }
+Copy-Item -LiteralPath "$root/Assets/Steel/SOURCE.txt" -Destination $materialDir
 Write-Host "Built $exe"

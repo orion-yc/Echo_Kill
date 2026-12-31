@@ -9,6 +9,8 @@
 
 [1.0 开发与验收清单](Docs/ROADMAP.md) · [验收记录](Docs/验收记录.md)
 
+[中文操作说明](Docs/中文操作说明.txt) · [资源与构建](Docs/资源与构建.md) · [已知问题与现场验收](Docs/已知问题.md)
+
 ## Windows 本地开发
 
 在工程根目录打开 PowerShell。首次执行 `.\Scripts\Setup.ps1`，下载并校验锁定的两个便携包；已有压缩包则离线复用。随包提供思源黑体 CN 常规及其 OFL 许可证。不需要配置全局 PATH、安装字体或 IDE。
@@ -24,6 +26,7 @@
 | 1080p 设置和首单按键回放 | `.\Scripts\TestUI.ps1 -NoBuild` |
 | 三次独立启动完成单机 21 天 | `.\Scripts\TestPassage.ps1 -NoBuild` |
 | 四个独立进程完成三周、切电、终局 | `.\Scripts\TestPassage.ps1 -NoBuild -Players 4` |
+| 同一构建的全套自动回归与性能 | `.\Scripts\Regression.ps1 -NoBuild -Campaigns -Performance` |
 | 双进程房主与好友测试 | `.\Scripts\TestRoom.ps1` |
 | 加入独立回环中继做三进程测试 | `.\Scripts\TestRoom.ps1 -Relay` |
 | 全量打包并从中文路径两次启动 | `.\Scripts\Package.ps1 -Version Dev` |
