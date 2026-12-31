@@ -163,6 +163,17 @@ void Painter::draw(const Voyage& g,Camera3D cam,float t,int mask) const {
     for(int i=4;i<=7;i++) {rlActiveTextureSlot(i);rlDisableTexture();}
     rlActiveTextureSlot(0);
     weather_fx(g,cam,t);
+    if(g.online!=1&&!g.book.rescued&&!g.book.worked&&!g.job.ended&&cam.position.z<-29.f){
+        const Vector3 signal{2.75f,3.38f,-45.25f};
+        const auto front=Vector3Normalize(Vector3Subtract(cam.target,cam.position));
+        if(Vector3DotProduct(Vector3Subtract(signal,cam.position),front)>.1f) {
+            auto point=GetWorldToScreen(signal,cam);
+            DrawCircleV(point,14,{12,37,42,243});
+            DrawRing(point,15,16+1.5f*sinf(t*4.f),0,360,32,{104,229,184,255});
+            DrawRectangle(int(point.x)-2,int(point.y)-8,4,16,RAYWHITE);
+            DrawRectangle(int(point.x)-8,int(point.y)-2,16,4,RAYWHITE);
+        }
+    }
     int last=returned_on(g.book,g.book.day);
     if(!last) last=next_record(g.book,0,-1);
     if(last && cam.position.z>0 && cam.position.z<6.48f &&

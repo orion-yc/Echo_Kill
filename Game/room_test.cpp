@@ -157,6 +157,32 @@ int invite_test(int port){
     pump(12);
     if(world.crew[1].markTime<=0||replicas[2].crew[1].markTime<=0)return 93;
     report<<"same-day late input ignored, current-phase ping replicated PASS"<<std::endl;
+    // Place two rescuers within reach in a fresh D8 fixture. Both clients
+    // press use twice before a host tick; the bonus belongs to the active job.
+    world=Voyage{};
+    world.online=host.present;
+    for(int buyer:{2,0,2,0,0,2,0}){
+        if(!world.book.work()||!world.book.ship(buyer)||!world.book.settle()||!world.tomorrow())return 99;
+    }
+    if(world.book.cash!=81||world.book.wall!=6||!world.job.live)return 100;
+    for(int seat:{1,2}){
+        world.crew[seat].zone=Zone::Wreck;
+        world.crew[seat].pos={2.75f,1.2f,-44.5f};
+    }
+    pump(12);
+    for(int k=0;k<2;k++)for(int i:{0,1})clients[i].step(replicas[i],{.use=true},.04f);
+    pump(12);
+    report<<"D8 shared rescue: task cash="<<world.job.cash<<" wall="<<world.job.wall
+          <<" daily cash="<<world.book.cash<<" wall="<<world.book.wall<<std::endl;
+    if(!world.book.rescued||world.job.cash!=84||world.job.wall!=7)return 101;
+    for(int i=0;i<3;++i)if(!replicas[i].book.rescued||replicas[i].job.cash!=84||replicas[i].job.wall!=7)return 102;
+    world.grid.switch_to(1);
+    world.advance(90);
+    world.file_result();world.file_result();
+    pump(10);
+    if(world.book.cash!=93||world.book.wall!=9||world.target(1)==Act::Rescue)return 103;
+    for(int i=0;i<3;i++)if(replicas[i].book.cash!=93||replicas[i].book.wall!=9||!replicas[i].book.rescued)return 104;
+    report<<"D8 four seats: two rescuers, four requests, cash=93 wall=9 after filing, single reward PASS"<<std::endl;
     host.leave();
     for(int i=0;i<40 && clients[0].mode==Session::Client;i++){
         clients[0].poll(replicas[0]);

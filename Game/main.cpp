@@ -105,7 +105,8 @@ void contract_ui(Font ui,const Voyage& w,int me) {
         text(w.grid.recovered?"吊回完整母机":j.core==-2?"控制芯已入库":"仅保留母机铭牌",
             368,318,24,RAYWHITE);
         text(TextFormat("余款 %d 港币    堤防 %d    废件 %d",j.cash,j.wall,w.grid.scrap),368,383,22,gold);
-        text(TextFormat("%s   /   %s",j.extended?"已退订金":"正常期限",j.battery?"堤灯熄灭":"堤灯保留"),
+        text(TextFormat("%s   /   %s%s",j.extended?"已退订金":"正常期限",j.battery?"堤灯熄灭":"堤灯保留",
+            w.book.rescued?"   /   已救援":""),
             368,425,18,RAYWHITE);
         text(j.campaign?(me==0?"R  确认结果，继续第八天":"等待房主确认结果"):
            me==0?"R  回到试航前的作坊      ESC  菜单":"等待房主返回作坊      ESC  菜单",368,503,18,RAYWHITE);
@@ -121,8 +122,15 @@ void contract_ui(Font ui,const Voyage& w,int me) {
     }
     DrawRectangle(521,26,238,46,panel);
     text(TextFormat("余时  %03d   /   退潮",int(ceilf(j.remaining))),541,37,21,gold);
-    if(j.campaign) text(j.reserved?"已用储备交货":"柜台 T 交两箱储备",48,137,18,gold);
+    if(j.campaign) text(j.reserved?"已用储备交货":j.extended?"已退订金，延期 18 秒":"柜台 T 交两箱储备",48,137,18,gold);
     else text(!me?"练习中    B  退出试航，回到原进度":"练习中    房主可结束试航",48,137,18,gold);
+    if(w.online!=1||w.book.rescued){
+        DrawRectangle(34,174,407,74,panel);
+        text(w.book.rescued?"右舷救援完成    已入账":
+            w.grid.secured?"已挂接    可去沉船右后方救人":"支线    沉船右后方有求救信号",48,184,17,gold);
+        text(w.book.rescued?TextFormat("现有 %d 币    堤防 %d / 9",j.cash,j.wall):
+            "靠近按 E    得 3 币，堤防 +1（上限 9）",48,216,16,RAYWHITE);
+    }
     auto extra=w.alternative(me);
     static const char* names[]={"","退订金 4 币，延期 18 秒","启用备用电池，堤防 -2",
                                 "拆下控制芯，放弃整机","将控制芯交回柜台"};
@@ -853,6 +861,20 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
         auto& pilot=view.crew[0];
         pilot.pos=view.boat;pilot.zone=Zone::Skiff;pilot.driving=true;pilot.heading=PI;
         shot("storm-return.png",{0,4.9f,-22.7f},{0,2.08f,-11.68f},1,true);
+        view=Voyage{};
+        view.online=3;
+        view.tick(0,{.start=true},.016f);
+        view.crew[1].zone=Zone::Wreck;
+        view.crew[1].pos={-1.3f,1.2f,-42.7f};
+        view.tick(1,{.use=true},.016f);
+        if(!view.grid.secured)return 121;
+        BeginDrawing();
+        painter.draw(view,follow(view,1,.75f,.36f),7.f,3);
+        contract_ui(ui,view,1);
+        power_status(ui,view.grid);
+        weather_hud(ui,view);
+        captured &= capture(data,"rescue.png");
+        EndDrawing();
         view=Voyage{};
         view.shiftSeconds=224;view.book.day=7;
         view.crew[0].pos={13.5f,5.2f,3.01f};

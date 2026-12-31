@@ -177,8 +177,16 @@ void Voyage::tick(int seat,Controls pad,float dt) {
             p.driving=false;p.zone=Zone::Market;p.pos={19,1.2f,-30.3f};p.heading=0;
             helm=-1;speed=0;boat={19,.62f,-27};course=PI;break;
         case Act::Rescue:
-            book.rescued=true;book.cash+=3;
-            book.wall=std::min(9,book.wall+1);
+            // The rush contract replaces the daily cash and wall on filing.
+            // Keep the once-per-day flag in the shared book in both modes.
+            book.rescued=true;
+            if(job.live) {
+                job.cash+=3;
+                job.wall=std::min(9,job.wall+1);
+            } else {
+                book.cash+=3;
+                book.wall=std::min(9,book.wall+1);
+            }
             break;
         case Act::OldPier:
             p.driving=false;p.zone=Zone::OldCity;p.pos={-18,1.2f,-32.7f};
