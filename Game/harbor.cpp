@@ -125,8 +125,8 @@ void Painter::draw(const Voyage& g,Camera3D cam,float t,int mask) const {
         const auto front=Vector3Normalize(Vector3Subtract(cam.target,cam.position));
         auto pt=GetWorldToScreen(p.mark,cam);
         if(Vector3DotProduct(to,front)<=.08f)
-            pt={Vector3DotProduct(to,Vector3CrossProduct(front,{0,1,0}))>0 ? 1248.f:32.f,300.f+58*i};
-        pt.x=Clamp(pt.x,32,1248); pt.y=Clamp(pt.y,100,615);
+            pt={Vector3DotProduct(to,Vector3CrossProduct(front,{0,1,0}))>0 ? pixels.x-32:32.f,pixels.y*.42f+58*i};
+        pt.x=Clamp(pt.x,32,pixels.x-32); pt.y=Clamp(pt.y,100,pixels.y-105);
         DrawRing(pt,10,14,0,360,24,{255,175,62,255});
         DrawCircleV(pt,4,RAYWHITE);
         DrawText(TextFormat("P%d",i+1),int(pt.x)-9,int(pt.y)-32,18,RAYWHITE);

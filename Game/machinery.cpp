@@ -1,4 +1,5 @@
 #include "render.hpp"
+#include "settings.hpp"
 #include "archive.hpp"
 #include "portable.hpp"
 #include <algorithm>
@@ -68,7 +69,7 @@ void Voyage::operate(int seat,int command) {
 }
 void bench_ui(Font ui,const Voyage& g) {
     auto& m=g.book.bench;
-    auto row=[&](int y,const char* str,Color c=RAYWHITE){DrawTextEx(ui,str,{45.f,float(y)},18,1,c);};
+    auto row=[&](int y,const char* str,Color c=RAYWHITE){DrawTextEx(ui,prefs.hint(str).c_str(),{45.f,float(y)},18,1,c);};
     DrawRectangle(26,168,620,366,{8,17,26,236});
     row(189,TextFormat("复刻台    废机 %d    图纸 %d    槽位 %d / 2",m.salvage,m.blueprints,m.slots),ORANGE);
     const char* runes[]={"潮","锚","轮"};

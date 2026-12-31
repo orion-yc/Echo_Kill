@@ -20,11 +20,15 @@
 | 全量重编译到指定版本 | `.\Scripts\Build.ps1 -Clean -Version Dev` |
 | 编译后进行隐藏窗口实机渲染测试 | `.\Scripts\Test.ps1` |
 | 复测已有程序 | `.\Scripts\Test.ps1 -NoBuild -Version Dev` |
+| 设备混音与跨楼层衰减 | `.\Scripts\TestAudio.ps1 -NoBuild` |
+| 1080p 设置和首单按键回放 | `.\Scripts\TestUI.ps1 -NoBuild` |
 | 双进程房主与好友测试 | `.\Scripts\TestRoom.ps1` |
 | 加入独立回环中继做三进程测试 | `.\Scripts\TestRoom.ps1 -Relay` |
 | 全量打包并从中文路径两次启动 | `.\Scripts\Package.ps1 -Version Dev` |
 
 默认输出 `Builds/Dev/Echo_Kill.exe`。使用 `Esc` 退出。玩家和测试数据分别在程序旁的 `UserData/Player` 和 `UserData/Test`。不要将 `UserData` 放进分发包。
+
+在标题页或暂停菜单按 F9 打开设置。方向键调整，Tab 切换键位页，Enter 后按新键；已有绑定会互换。Home 恢复默认，F10 保存并应用，Esc 放弃本次修改。画质影响海浪细节和阴影；总音量、环境、设备、警报与交互可以分开调整。设置保存在 `UserData/Player/settings.cfg`。以下操作均用默认键位。
 
 搬运时按空格可在甲板放下箱子，按 Q 标记前方位置 7 秒。
 

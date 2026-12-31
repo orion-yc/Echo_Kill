@@ -15,7 +15,7 @@ if ($shot.LastWriteTimeUtc -lt $when) { throw 'Screenshot missing or stale' }
 Get-Content -LiteralPath "$base/UserData/Test/boot.log" -Tail 2
 $v1 = [Convert]::FromBase64String([IO.File]::ReadAllText("$root/Tests/fixtures/m2-day2.b64"))
 [IO.File]::WriteAllBytes("$base/UserData/Test/legacy.ek",$v1)
-foreach($mode in '--save-test','--restore-test','--recovery-test') {
+foreach($mode in '--save-test','--restore-test','--recovery-test','--settings-write','--settings-read') {
     $worker=Start-Process -FilePath $exe -ArgumentList $mode -WorkingDirectory $localTemp -WindowStyle Hidden -PassThru
     if(!$worker.WaitForExit(12000)) { throw "Save check still running: $($worker.Id)" }
     Write-Host "$mode PID $($worker.Id) exit $($worker.ExitCode)"
@@ -23,4 +23,5 @@ foreach($mode in '--save-test','--restore-test','--recovery-test') {
 }
 Get-Content -LiteralPath "$base/UserData/Test/resume.log"
 Get-Content -LiteralPath "$base/UserData/Test/recovery.log"
+Get-Content -LiteralPath "$base/UserData/Test/Preferences/check.log"
 Write-Host "PASS: $($shot.FullName)"

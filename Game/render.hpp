@@ -8,7 +8,8 @@ struct Painter {
     Model ocean{};
     RenderTexture2D shadow{};
     Texture2D steel[3]{};
-    void init();
+    void init(int quality=1);
+    void detail(int quality);
     void release();
     void draw(const Voyage& g, Camera3D camera, float t, int count) const;
 };

@@ -5,6 +5,7 @@
 #include "trace.hpp"
 #include "invite.hpp"
 #include "acoustics.hpp"
+#include "settings.hpp"
 #include "raylib.h"
 #include "raymath.h"
 #include "rlgl.h"
@@ -67,7 +68,7 @@ void contract_ui(Font ui,const Voyage& w,int me) {
     const auto& j=w.job;
     const Color gold{255,180,83,255}, panel{8,17,23,237};
     auto text=[&](const char* s,float x,float y,int size,Color c){
-        DrawTextEx(ui,s,{x,y},float(size),1,c);
+        DrawTextEx(ui,prefs.hint(s).c_str(),{x,y},float(size),1,c);
     };
     if(j.phase) {
         const char* prompts[]={"","巡堤队提前到了，订单怎么办？","沉船支架正在松动，带走什么？","最后一路电，先保哪边？"};
@@ -136,23 +137,30 @@ bool capture(const fs::path& dir,const char* name="view.png") {
     return varied > 200 && bytes > 0 && file.good();
 }
 
-int run(bool smoke) {
-    auto data = init_storage(smoke);
+int run(bool smoke,bool interfaceTest=false) {
+    auto data = init_storage(smoke||interfaceTest);
+    if(interfaceTest) {
+        data/="Interface";
+        fs::create_directories(data);
+    }
     std::ofstream log(data/"boot.log",std::ios::app);
     log << "Echo_Kill | offline | " << data << std::endl;
     if (!log) return 1;
     SetTraceLogLevel(LOG_WARNING);
-    SetConfigFlags(FLAG_MSAA_4X_HINT | (smoke ? FLAG_WINDOW_HIDDEN : 0));
+    if(!smoke&&!interfaceTest) prefs.load(data);
+    Options options;
+    SetConfigFlags(smoke||interfaceTest ? FLAG_WINDOW_HIDDEN : 0);
     InitWindow(1280,720,"Echo_Kill");
     if (!IsWindowReady()) return 2;
-    SetTargetFPS(60);
+    if(smoke) SetTargetFPS(60);
+    else prefs.display();
     auto ui = load_ui();
     const bool chinese = GetGlyphInfo(ui,0x9508).value == 0x9508;
     SetExitKey(KEY_NULL);
     Painter painter;
-    painter.init();
+    painter.init(prefs.quality);
     Soundscape audio;
-    if(!smoke) log<<"audio="<<audio.start()<<std::endl;
+    if(!smoke&&!interfaceTest) log<<"audio="<<audio.start()<<std::endl;
     for(auto program:{painter.surfaces,painter.sea,painter.sky,painter.depth})
         if(program.id==rlGetShaderIdDefault()||!IsShaderValid(program)) return 4;
     Voyage world;
@@ -181,6 +189,7 @@ int run(bool smoke) {
     bool entering=false;
     std::string lastRoom;
     bool menu=true;
+    bool playing=false;
     bool ledger=false;
     int buyer=0;
     float yaw=0,pitch=.39f;
@@ -273,18 +282,53 @@ int run(bool smoke) {
     }
     int frame=0;
     bool captured=false;
+    bool poll=false;
+    const int sequence[]={0,KEY_F9,KEY_RIGHT,KEY_RIGHT,KEY_DOWN,KEY_LEFT,KEY_TAB,
+        KEY_DOWN,KEY_DOWN,KEY_DOWN,KEY_DOWN,KEY_DOWN,KEY_ENTER,KEY_H,KEY_F10,0,
+        KEY_ENTER,KEY_B,KEY_THREE,KEY_ENTER,KEY_M,KEY_ESCAPE,KEY_N,KEY_B,KEY_ESCAPE,KEY_F9,KEY_TAB,0};
+    int step=0,prior=0;
     while (!WindowShouldClose()) {
+        // Transitions which skip EndDrawing must still consume the last key edge.
+        if(poll) PollInputEvents();
+        poll=true;
+        if(interfaceTest){
+            if(prior) PlayAutomationEvent({0,1,{prior}});
+            if(step>=int(std::size(sequence)*2)) break;
+            prior=step%2?0:sequence[step/2];
+            if(prior) PlayAutomationEvent({0,2,{prior}});
+            if(prior) log<<step/2<<" key="<<prior<<" menu="<<menu<<" book="<<ledger<<" D="<<world.book.day<<std::endl;
+            step++;
+        }
         float t=float(GetTime());
         bool online=net.mode!=Session::Offline;
         net.poll(world);
         if(online && net.mode==Session::Offline) {
-            world={}; menu=true; ledger=false; EnableCursor();
+            world={}; menu=true; playing=ledger=history=chart=market=routes=false; EnableCursor();
         }
         if(net.mode==Session::Client && net.seat>=0 && viewed==0) {
             menu=false; DisableCursor();
         }
         viewed=std::max(net.seat,0);
         bool pending=net.mode==Session::Client && net.seat<0;
+        if(menu&&!pending&&!entering&&!smoke&&!options.open&&IsKeyPressed(KEY_F9)) options.show(prefs);
+        if(options.open) {
+            int quality=prefs.quality;
+            if(options.input(prefs,data)){
+                prefs.display();
+                if(prefs.quality!=quality) painter.detail(prefs.quality);
+            }
+            if(net.mode!=Session::Offline) net.step(world,{},std::min(GetFrameTime(),.05f));
+            audio.listen(world,viewed,yaw,options.open?options.draft.sound:prefs.sound,true);
+            BeginDrawing();
+            painter.draw(world,{{-9,5,-13},{4,2,0},{0,1,0},52,CAMERA_PERSPECTIVE},t,net.present);
+            begin_ui();
+            options.draw(ui);
+            if(interfaceTest&&step==53) captured=capture(data,"keys.png");
+            EndMode2D();
+            EndDrawing();
+            poll=false;
+            continue;
+        }
         if (menu && !pending && !entering && !smoke && !online) {
             for(int k=0;k<3;k++) if(IsKeyPressed(KEY_ONE+k)&&profile.start(world,k)) {
                 menu=ledger=history=writeError=false;
@@ -327,7 +371,7 @@ int run(bool smoke) {
             EnableCursor();
         }
         if (menu && online && IsKeyPressed(KEY_L)) {
-            net.leave(); world={}; viewed=0; yaw=0; pending=false;
+            net.leave(); world={}; viewed=0; yaw=0; playing=pending=false;
         }
         if (entering) {
             for(int c=GetCharPressed();c;c=GetCharPressed()){
@@ -346,8 +390,9 @@ int run(bool smoke) {
             }
         } else if(menu && !pending && (IsKeyPressed(KEY_ENTER)||(smoke && frame==4))) {
             menu=false;
-            if(!smoke) DisableCursor();
+            if(!smoke&&!interfaceTest) DisableCursor();
         }
+        if(!menu) playing=true;
         if (smoke && frame>=8) {
             world=shots.at(frame-8);
             yaw=world.crew[0].driving ? world.course : world.crew[0].heading;
@@ -360,7 +405,7 @@ int run(bool smoke) {
             market=!market;
         const unsigned myBit=1u<<viewed;
         auto update=[&](Controls cmd){
-            if(!menu&&!ledger&&!chart) {
+            if(!menu&&!ledger&&!chart&&!market&&!routes&&!world.job.phase&&!world.job.ended) {
                 cmd.barter=IsKeyPressed(KEY_T);
                 if(IsKeyPressed(KEY_X)) cmd.machine=4;
                 if(IsKeyPressed(KEY_ONE)) cmd.machine=5;
@@ -378,7 +423,7 @@ int run(bool smoke) {
                 if(!writeError) resumed=world.book;
             }
         };
-        if(!menu && !smoke && !world.job.live && IsKeyPressed(KEY_M)) {
+        if(!menu && !smoke && !market&&!routes&&!world.job.live && IsKeyPressed(prefs.keys[Chart])) {
             chart=!chart;
             batch=returned_on(world.book,world.book.day);
             if(!batch) batch=next_record(world.book,0,-1);
@@ -386,7 +431,7 @@ int run(bool smoke) {
         if(menu || world.job.ended) chart=false;
         if(world.job.live || world.job.ended || world.book.route) ledger=false;
         else if(!menu && world.book.failure) ledger=true;
-        else if(!menu && IsKeyPressed(KEY_B)) { ledger=!ledger; history=false; }
+        else if(!menu&&!market&&!routes&&!chart&&IsKeyPressed(prefs.keys[Book])) { ledger=!ledger; history=false; }
         if(routes) {
             if(!viewed&&!world.council.paused(net.present))
                 for(int i=1;i<=3;++i) if(IsKeyPressed(KEY_ZERO+i)) world.book.rescue_plan(i);
@@ -462,8 +507,8 @@ int run(bool smoke) {
                 yaw=world.crew[0].heading;
             }
             auto d=GetMouseDelta();
-            yaw+=d.x*.003f;
-            pitch=std::clamp(pitch+d.y*.0028f,-.3f,1.13f);
+            yaw+=d.x*.00003f*prefs.sensitivity;
+            pitch=std::clamp(pitch+d.y*.000028f*prefs.sensitivity,-.3f,1.13f);
             if(world.job.ended && viewed==0 && IsKeyPressed(KEY_R)) {
                 if(world.job.campaign) {world.file_result();ledger=true;continue;}
                 world=Voyage{};
@@ -471,9 +516,10 @@ int run(bool smoke) {
                 yaw=0; pitch=.39f;
                 continue;
             }
-            update({float(IsKeyDown(KEY_W)-IsKeyDown(KEY_S)),float(IsKeyDown(KEY_D)-IsKeyDown(KEY_A)),
-                yaw,IsKeyPressed(KEY_E),IsKeyDown(KEY_LEFT_SHIFT),IsKeyPressed(KEY_SPACE),
-                IsKeyPressed(KEY_Q),IsKeyPressed(KEY_F),IsKeyPressed(KEY_R)});
+            const auto& k=prefs.keys;
+            update({float(IsKeyDown(k[Ahead])-IsKeyDown(k[Back])),float(IsKeyDown(k[Right])-IsKeyDown(k[Left])),
+                yaw,IsKeyPressed(k[Use]),IsKeyDown(k[Sprint]),IsKeyPressed(k[Drop]),
+                IsKeyPressed(k[Mark]),IsKeyPressed(k[Other]),IsKeyPressed(KEY_R)});
             if (me.driving!=previousHelm) yaw=me.driving?world.course:me.heading;
             else if (me.driving) yaw+=world.course-lastCourse;
             previousHelm=me.driving; lastCourse=world.course;
@@ -488,10 +534,16 @@ int run(bool smoke) {
             if(world.book.route==2) cam={{-24+sinf(t*.18f)*4,13,29},{4,5,-6},{0,1,0},48,CAMERA_PERSPECTIVE};
             if(world.book.route==3) cam={{-10,3.6f,-16},{-3,1,-12},{0,1,0},48,CAMERA_PERSPECTIVE};
         }
-        if(!smoke) audio.listen(world,viewed,yaw,{},menu||world.council.paused(net.present));
+        if(!smoke) audio.listen(world,viewed,yaw,prefs.sound,menu||world.council.paused(net.present));
+        if(!menu&&!ledger&&!chart&&!world.book.route&&!world.council.paused(net.present)){
+            float amount=me.driving?.09f*world.rainfall()+.005f*fabsf(world.speed):me.walking?.037f:0;
+            cam.target.y+=amount*prefs.shake*.01f*sinf(t*(me.driving?3.5f:me.running?14.f:9.4f));
+        }
         painter.draw(world,cam,t,menu?int(net.present):15);
+        begin_ui();
         auto label = [&](const char* text,float x,float y,float size,Color c) {
-            DrawTextEx(ui,text,{x,y},size,2,c);
+            auto display=menu?std::string(text):prefs.hint(text);
+            DrawTextEx(ui,display.c_str(),{x,y},size,2,c);
         };
         const Color amber{255,167,69,255};
         if(menu) {
@@ -500,9 +552,11 @@ int run(bool smoke) {
             label("SECTOR   07    /    DRY DOCK",78,201,18,amber);
             label("Echo_Kill",72,236,88,RAYWHITE);
             label("锈潮作坊：七号泊位",78,352,32,{225,232,225,255});
+            if(playing) label(online?"联机仍在进行，按 P 表决暂停":"已暂停    /    每日收工自动保存",80,405,18,amber);
+            else label("第七夜，留下 60 港币，守住海堤。",80,405,18,RAYWHITE);
             DrawRectangle(78,450,338,51,amber);
             label(entering?"房间码或房主地址":pending?"正在连接":net.mode==Session::Offline?
-                "ENTER    登上七号泊位":"ENTER    返回房间",96,463,23,{21,27,29,255});
+                playing?"ENTER    返回作坊":"ENTER    登上七号泊位":"ENTER    返回房间",96,463,23,{21,27,29,255});
             if (entering) {
                 label(ip.empty()?"127.0.0.1":ip.c_str(),81,522,26,amber);
                 label("ENTER   加入     ESC   取消",81,562,17,RAYWHITE);
@@ -512,7 +566,8 @@ int run(bool smoke) {
                 if(available && net.mode==Session::Offline)
                     label(TextFormat("C   继续经营    第 %d 日收工",resumed.day),81,564,18,amber);
                 label(net.notice.c_str(),81,599,17,amber);
-                if(!lastRoom.empty()&&net.mode==Session::Offline) label("U  重连上个房间",350,638,18,amber);
+                label("F9   设置与改键",303,638,18,amber);
+                if(!lastRoom.empty()&&net.mode==Session::Offline) label("U  重连上个房间",497,638,18,amber);
             }
             label(pending?"ESC   /   取消":"ESC   /   退出游戏",78,638,18,RAYWHITE);
             if(profile.sign&&!entering&&!online) {
@@ -529,7 +584,10 @@ int run(bool smoke) {
         } else {
             DrawRectangleGradientH(0,0,520,126,{8,17,21,230},{8,17,21,0});
             DrawRectangle(30,33,4,58,amber);
-            label(world.job.live?"07    /    停电前的九十秒":"07    /    首航回收",51,34,17,amber);
+            bool guide=prefs.tips&&world.book.day==1&&!world.book.worked&&!world.job.live&&
+                !world.job.ended&&!world.delivered&&!me.carrying&&!me.driving&&me.zone==Zone::Yard;
+            label(world.job.live?"07    /    停电前的九十秒":guide?"第一天    /    接下首单":
+                TextFormat("第 %02d 天    /    七号泊位",world.book.day),51,34,17,amber);
             const char* task=world.job.live? (world.job.core==viewed?"带控制芯回柜台按 F 入库":
                 me.zone==Zone::Wreck?"左侧母机：挂接或拆芯":
                 me.driving?"双灯是船坞，高桅灯是沉船":"左机生产，右机备用电，码头吊装"):
@@ -537,7 +595,16 @@ int run(bool smoke) {
                 me.driving ? (me.carrying||world.tow?"沿双灯返航，靠近码头":"驶向高桅灯，靠近沉船") :
                 me.carrying ? (me.zone==Zone::Wreck?"搬箱回艇":"将封箱送到柜台") :
                 me.zone==Zone::Wreck ? "寻找带有批签的封箱" : "走到双灯之间，登上小艇";
-            label(task,50,63,24,RAYWHITE);
+            label(guide?"按 B 打开账本，查看三封委托":task,50,63,24,RAYWHITE);
+            if(guide&&world.can_begin()&&!ledger&&!chart) {
+                DrawRectangle(34,192,447,161,{10,24,29,229});
+                DrawRectangle(34,192,4,161,amber);
+                label("先保住这间铺子",55,213,22,amber);
+                label("四人已排好班，今天能做两箱一级货。",55,252,18,RAYWHITE);
+                label("按 1、2、3 选一家，回车开工并交货。",55,282,18,RAYWHITE);
+                label(net.present==1?"每天扣租 7 币。第七夜至少余 60 币。":
+                    "联机先按空格准备，再由房主收工。",55,312,17,amber);
+            }
             if(net.mode!=Session::Offline) team_status(ui,world,net.present,viewed);
             if(net.mode==Session::Host) label(TextFormat("房间码  %s",net.code.c_str()),955,163,18,amber);
             if(net.mode==Session::Offline&&!world.job.live)
@@ -575,13 +642,17 @@ int run(bool smoke) {
             }
             auto action=world.action(viewed);
             if(!action.empty()) {
-                DrawRectangle(520,554,240,49,{11,20,25,240});
-                label("E",545,565,25,amber);
-                label(action.c_str(),589,566,22,RAYWHITE);
+                DrawRectangle(465,554,350,49,{11,20,25,240});
+                label("E",483,565,21,amber);
+                label(action.c_str(),594,566,20,RAYWHITE);
             }
             DrawRectangleGradientV(0,622,1280,98,{5,11,14,0},{5,11,14,242});
-            label(me.driving ? "W S  油门与倒车      A D  转向      E  靠岸" :
-                "WASD  移动    SHIFT  快走    鼠标  环顾    E  互动    空格  放下    Q  标记",35,673,17,RAYWHITE);
+            std::string move;
+            for(auto b:{Ahead,Left,Back,Right}) move+=prefs.key(b)+" ";
+            std::string controls=me.driving?prefs.hint("W S  油门与倒车      A D  转向      E  靠岸"):
+                move+" 移动    "+prefs.key(Sprint)+" 快走    鼠标 环顾    "+prefs.key(Use)+
+                " 互动    "+prefs.key(Drop)+" 放下    "+prefs.key(Mark)+" 标记";
+            DrawTextEx(ui,controls.c_str(),{35,673},17,1,RAYWHITE);
             label("ESC   菜单",1112,673,17,RAYWHITE);
             contract_ui(ui,world,viewed);
             if(!world.job.live&&!world.job.ended) {
@@ -590,7 +661,7 @@ int run(bool smoke) {
                     if(history) history_ui(ui,world.book,page);
                     else {
                         ledger_ui(ui,world,buyer,viewed==0);
-                        label(writeError?"存档失败  S 重试":"TAB  查账",966,610,17,amber);
+                        DrawTextEx(ui,writeError?"存档失败  S 重试":"TAB  查账",{966,610},17,1,amber);
                     }
                     if(smoke) capture(data,"orders.png");
                 }
@@ -617,11 +688,22 @@ int run(bool smoke) {
             }
         }
         if (smoke && frame==6) captured=capture(data);
+        if(interfaceTest&&step%2&&step>=31&&step<=41)
+            capture(data,TextFormat("ui-%d.png",step/2));
         if (smoke && frame>=8)
             captured &= capture(data,world.book.stage==3?TextFormat("ending-%d.png",frame-15):
                                 TextFormat("trip-%02d.png",frame-8));
+        EndMode2D();
         EndDrawing();
+        poll=false;
         if (smoke && ++frame>=8+int(shots.size())) break;
+    }
+    if(interfaceTest) {
+        Preferences stored;
+        if(!captured||!stored.load(data)||stored.keys[Use]!=KEY_H||stored.quality!=0||
+           GetScreenWidth()!=1920||GetScreenHeight()!=1080||world.book.day!=2||
+           world.book.cash!=16||world.book.receipts[0].buyer!=2||!menu||!options.keyboard) return 105;
+        log<<"1080p low, E -> H, D1 shipyard sold, chart closed, D2 cash=16, settings reopened PASS"<<std::endl;
     }
     if(smoke) {
         Voyage view;
@@ -699,6 +781,9 @@ int run(bool smoke) {
 }
 int main(int argc,char** argv) {
     try {
+        if(argc==2&&std::string(argv[1])=="--interface-test") return ek::run(false,true);
+        if(argc==2&&std::string(argv[1])=="--settings-write") return ek::preferences_test(false);
+        if(argc==2&&std::string(argv[1])=="--settings-read") return ek::preferences_test(true);
         if(argc==2&&std::string(argv[1])=="--audio-test") return ek::acoustics_test();
         if(argc==3&&std::string(argv[1])=="--relay-test") return ek::relay_service(std::stoi(argv[2]),true);
         if(argc==2&&std::string(argv[1])=="--relay") return ek::relay_service(27078,false);

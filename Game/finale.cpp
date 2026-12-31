@@ -1,4 +1,5 @@
 #include "render.hpp"
+#include "settings.hpp"
 #include "archive.hpp"
 #include "portable.hpp"
 #include <cmath>
@@ -40,7 +41,7 @@ void finale_ui(Font ui,const Voyage& g,int seat) {
         {"柜台：取走原始账簿","柜台右侧：E 带证人  F 留下","双灯码头：沿秘密航线撤离"}
     };
     auto label=[&](const char* msg,int x,int y,int size,Color col){
-        DrawTextEx(ui,msg,{float(x),float(y)},float(size),1,col);
+        DrawTextEx(ui,prefs.hint(msg).c_str(),{float(x),float(y)},float(size),1,col);
     };
     if(b.stage<3){
         auto goal=destinations[b.route-1][b.stage];

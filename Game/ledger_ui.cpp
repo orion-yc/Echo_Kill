@@ -1,4 +1,5 @@
 #include "render.hpp"
+#include "settings.hpp"
 #include "trace.hpp"
 #include <algorithm>
 
@@ -7,7 +8,7 @@ void ledger_ui(Font ui,const Voyage& g,int selected,bool host) {
     const auto& b=g.book;
     Color ivory{234,231,213,255},gold{255,179,79,255}, muted{164,188,190,255};
     auto write=[&](const char* s,int x,int y,int size,Color c){
-        DrawTextEx(ui,s,{float(x),float(y)},float(size),1,c);
+        DrawTextEx(ui,prefs.hint(s).c_str(),{float(x),float(y)},float(size),1,c);
     };
     DrawRectangle(0,0,1280,720,{3,10,14,176});
     DrawRectangle(78,45,1124,630,{13,27,32,252});

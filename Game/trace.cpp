@@ -1,4 +1,5 @@
 #include "trace.hpp"
+#include "settings.hpp"
 #include "archive.hpp"
 #include "portable.hpp"
 
@@ -124,13 +125,14 @@ void map_ui(Font ui,const Ledger& b,int selected){
     DrawRectangle(0,0,1280,720,{3,11,17,197});
     DrawRectangle(65,48,1150,625,{14,32,39,255});
     mark("七号泊位    /    货流港图",103,78,28,gold);
-    mark("左右键  翻看批次       M  合上港图",824,84,17,RAYWHITE);
+    mark(prefs.hint("左右键  翻看批次       M  合上港图").c_str(),824,84,17,RAYWHITE);
     auto s=trace(b,selected);
     for(int x=102;x<=790;x+=38) DrawLine(x,143,x,614,{37,64,71,255});
     for(int y=143;y<=614;y+=38) DrawLine(102,y,790,y,{37,64,71,255});
     Vector2 berth{210,383};
     Vector2 buyers[]={{482,226},{561,355},{443,508}};
-    BeginScissorMode(102,143,689,472);
+    float r=std::min(GetScreenWidth()/1280.f,GetScreenHeight()/720.f);
+    BeginScissorMode(GetScreenWidth()/2-int(538*r),GetScreenHeight()/2-int(217*r),int(689*r),int(472*r));
     for(int i=1;i<6;++i) DrawCircleLines(210,383,54.f*i,{47,76,84,255});
     EndScissorMode();
     for(int i=0;i<3;++i){

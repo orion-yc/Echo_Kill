@@ -217,7 +217,7 @@ void main(){
 }
 )glsl";
 
-void Painter::init(){
+void Painter::init(int quality){
     const char* files[]={"Content/Steel/Diffuse.jpg","Content/Steel/nor_gl.jpg","Content/Steel/Rough.jpg"};
     for(int i=0;i<3;++i){
         steel[i]=LoadTexture(files[i]);
@@ -226,12 +226,19 @@ void Painter::init(){
         SetTextureFilter(steel[i],TEXTURE_FILTER_TRILINEAR);
         SetTextureWrap(steel[i],TEXTURE_WRAP_REPEAT);
     }
-    shadow=LoadRenderTexture(2048,2048);
     depth=LoadShaderFromMemory(world_vs,depth_fs);
     surfaces=LoadShaderFromMemory(world_vs,steel_fs);
     sky=LoadShaderFromMemory(world_vs,cloud_fs);
     sea=LoadShaderFromMemory(wave_vs,water_fs);
-    ocean=LoadModelFromMesh(GenMeshPlane(316,316,226,226));
+    detail(quality);
+}
+void Painter::detail(int quality) {
+    if(shadow.id) UnloadRenderTexture(shadow);
+    if(ocean.meshCount) UnloadModel(ocean);
+    int resolution=quality==0?1024:quality==1?2048:3072;
+    int segments=quality==0?125:quality==1?226:252;
+    shadow=LoadRenderTexture(resolution,resolution);
+    ocean=LoadModelFromMesh(GenMeshPlane(316,316,segments,segments));
     ocean.materials[0].shader=sea;
 }
 void Painter::release(){
