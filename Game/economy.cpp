@@ -21,8 +21,7 @@ Offer Ledger::quote(int buyer) const {
     if(returning) apply_return(o,receipts[returning-1].buyer,buyer);
     else if(port!=2 && day>=4 && (day+buyer)%3==0) {o.tier=2; o.pay+=9;}
     if(port==2) o.tier=3;
-    if(buyer==0) o.pay+=std::clamp(trust(),-2,3);
-    if(buyer==1) o.pay+=passage()*2;
+    o.pay+=trade_effects(*this).premium(buyer);
     if(verified && forgery()==buyer) o.pay+=3;
     if(negotiated) o.pay+=2;
     if(day>=8&&buyer==regular) o.pay+=2;

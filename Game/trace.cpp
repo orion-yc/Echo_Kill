@@ -2,27 +2,33 @@
 #include "settings.hpp"
 #include "archive.hpp"
 #include "portable.hpp"
+#include <algorithm>
 
 namespace ek {
-int Ledger::trust() const {
-    int goodwill=0;
-    for(auto item:inquiries) {
-        if(item==Inquiry::Repay) goodwill+=2;
-        if(item==Inquiry::Negotiate) ++goodwill;
-        if(item==Inquiry::Conceal||item==Inquiry::Accuse) --goodwill;
-    }
-    return goodwill;
+int TradeEffects::premium(int buyer) const {
+    return buyer==0?std::clamp(trust,-2,3):buyer==1?passage*2:0;
 }
-int Ledger::passage() const {
-    int access=0;
-    for(int i=0;i<6;++i) {
-        int d=returned_on(*this,4+3*i);
+// Reconstruct the prices as they stood when this case closed. A later
+// negotiation may reopen the route; it must not rewrite an older record.
+TradeEffects trade_effects(const Ledger& b,int through) {
+    TradeEffects state;
+    for(int i=0;i<int(b.inquiries.size())&&4+3*i<=through;++i) {
+        int d=returned_on(b,4+3*i);
         if(!d) continue;
-        if(inquiries[i]==Inquiry::Negotiate) access=1;
-        if(inquiries[i]==Inquiry::Accuse && receipts[d-1].buyer==1) access=-1;
+        switch(b.inquiries[i]){
+        case Inquiry::Repay: state.trust+=2; break;
+        case Inquiry::Negotiate: ++state.trust; state.passage=1; break;
+        case Inquiry::Accuse:
+            if(b.receipts[d-1].buyer==1) state.passage=-1;
+            --state.trust; break;
+        case Inquiry::Conceal: --state.trust; break;
+        default: break;
+        }
     }
-    return access;
+    return state;
 }
+int Ledger::trust() const {return trade_effects(*this).trust;}
+int Ledger::passage() const {return trade_effects(*this).passage;}
 bool Ledger::inquire(Inquiry action) {
     if(worked||settled||!returned_on(*this,day)||action<=Inquiry::None||action>Inquiry::Negotiate) return false;
     auto& current=inquiries[(day-4)/3];
@@ -39,14 +45,24 @@ bool Ledger::inquire(Inquiry action) {
     return true;
 }
 
+const char* inquiry_name(Inquiry action) {
+    switch(action){
+    case Inquiry::Investigate: return "追查";
+    case Inquiry::Repay: return "赔付";
+    case Inquiry::Conceal: return "隐瞒";
+    case Inquiry::Accuse: return "指控";
+    case Inquiry::Negotiate: return "凭证谈判";
+    default: return "未处置";
+    }
+}
 const char* consequence(Inquiry action,int buyer) {
     switch(action) {
-    case Inquiry::Investigate: return "证据已入账，能与承运人谈判";
+    case Inquiry::Investigate: return "已查明承运人，证据留在出货联";
     case Inquiry::Repay: return "赔付 3 币，街坊信任 +2";
     case Inquiry::Conceal: return "扣下旧箱，风声 +1，街坊信任 -1";
-    case Inquiry::Accuse: return buyer==1?"错怪救援船，航线关闭":"未经查证的指控，街坊信任 -1";
+    case Inquiry::Accuse: return buyer==1?"错怪救援船，航线关闭，街坊信任 -1":"未经查证的指控，街坊信任 -1";
     case Inquiry::Negotiate: return "证据换来救援航线，街坊信任 +1";
-    default: return "尚未决定如何处理";
+    default: return "没有处置记录";
     }
 }
 int returned_on(const Ledger& b,int date) {
@@ -91,7 +107,10 @@ Shipment trace(const Ledger& b,int day) {
     int due=4+3*((day-1)/3);
     if(returned_on(b,due)==day) {
         batch.recovery=r.buyer+1;
-        auto action=b.inquiries[(due-4)/3];
+        batch.recoveryDay=due;
+        batch.before=trade_effects(b,due-1);
+        batch.after=trade_effects(b,due);
+        auto action=batch.action=b.inquiries[(due-4)/3];
         if(action==Inquiry::Investigate||action==Inquiry::Negotiate||
            (action==Inquiry::Accuse&&r.buyer==1)) batch.handoff=r.buyer+1;
     }
@@ -117,24 +136,42 @@ int next_record(const Ledger& b,int day,int direction){
     }
     return 0;
 }
-void map_ui(Font ui,const Ledger& b,int selected){
+void map_ui(Font ui,const Ledger& b,int selected,bool host,bool paused){
     const Color gold{249,175,81,255},paper{224,209,172,255},ink{39,45,43,255};
+    const Color teal{115,220,201,255},red{255,147,125,255},muted{161,189,192,255};
     auto mark=[&](const char* text,int x,int y,int size,Color c){
         DrawTextEx(ui,text,{float(x),float(y)},float(size),1,c);
     };
     DrawRectangle(0,0,1280,720,{3,11,17,197});
     DrawRectangle(65,48,1150,625,{14,32,39,255});
     mark("七号泊位    /    货流港图",103,78,28,gold);
-    mark(prefs.hint("左右键  翻看批次       M  合上港图").c_str(),824,84,17,RAYWHITE);
+    mark(prefs.hint("左右键  翻看批次       M  合上港图").c_str(),786,84,17,RAYWHITE);
     auto s=trace(b,selected);
-    for(int x=102;x<=790;x+=38) DrawLine(x,143,x,614,{37,64,71,255});
-    for(int y=143;y<=614;y+=38) DrawLine(102,y,790,y,{37,64,71,255});
-    Vector2 berth{210,383};
-    Vector2 buyers[]={{482,226},{561,355},{443,508}};
+    auto now=trade_effects(b);
+    for(int x=102;x<=790;x+=38) DrawLine(x,143,x,449,{37,64,71,255});
+    for(int y=143;y<=449;y+=38) DrawLine(102,y,790,y,{37,64,71,255});
+    Vector2 berth{194,291};
+    Vector2 buyers[]={{382,202},{397,291},{382,380}};
     float r=std::min(GetScreenWidth()/1280.f,GetScreenHeight()/720.f);
-    BeginScissorMode(GetScreenWidth()/2-int(538*r),GetScreenHeight()/2-int(217*r),int(689*r),int(472*r));
-    for(int i=1;i<6;++i) DrawCircleLines(210,383,54.f*i,{47,76,84,255});
+    BeginScissorMode(GetScreenWidth()/2-int(538*r),GetScreenHeight()/2-int(217*r),int(689*r),int(306*r));
+    for(int i=1;i<6;++i) DrawCircleLines(194,291,51.f*i,{47,76,84,255});
     EndScissorMode();
+    if(s.recovery){
+        const auto from=buyers[s.buyer];
+        Vector2 via{558,from.y}, site{699,from.y};
+        if(s.handoff){
+            DrawLineEx(from,site,2.5f,teal);
+            DrawRectangle(551,int(via.y)-7,14,14,teal);
+        } else {
+            for(int x=int(from.x)+18;x<692;x+=16) DrawLine(x,int(from.y),x+8,int(from.y),muted);
+            DrawCircleLines(558,int(via.y),8,muted);
+        }
+        mark(handoff_name(s.handoff),513,int(via.y)+16,17,s.handoff?teal:muted);
+        DrawCircleV(site,8,teal);
+        DrawCircleLines(699,int(site.y),15,teal);
+        mark(site_name(s.recovery),650,int(site.y)-43,18,teal);
+        mark(TextFormat("第 %02d 天寻回",s.recoveryDay),648,int(site.y)+17,17,teal);
+    }
     for(int i=0;i<3;++i){
         auto q=buyers[i];
         Color c=i==s.buyer?gold:Color{136,161,163,255};
@@ -143,39 +180,49 @@ void map_ui(Font ui,const Ledger& b,int selected){
             DrawCircleLines(int(q.x),int(q.y),20,c);
         }
         DrawCircleV(q,9,c);
-        mark(buyer_name(i),int(q.x)+26,int(q.y)-11,19,c);
+        mark(buyer_name(i),int(q.x)-31,int(q.y)-48,17,c);
     }
     DrawCircleV(berth,13,gold);
-    mark("七号泊位",161,412,20,RAYWHITE);
+    mark("七号泊位",147,319,20,RAYWHITE);
+    DrawRectangle(102,461,688,136,{21,47,54,255});
     if(s.recovery){
-        auto q=buyers[s.buyer];
-        DrawLineEx(q,{716,457},2.5f,{102,192,185,255});
-        DrawCircle(716,457,9,RAYWHITE);
-        mark(site_name(s.recovery),654,481,17,RAYWHITE);
-        auto item=b.inquiries[(s.sourceDay-1)/3];
-        mark(consequence(item,s.buyer),104,568,17,gold);
-        const bool can=!b.worked && selected==returned_on(b,b.day);
-        if(can&&item==Inquiry::None)
-            mark("房主选择    I 追查    V 赔付 3 币    Z 隐瞒    X 指控",104,629,18,gold);
-        else if(can&&item==Inquiry::Investigate) mark("T  用证据谈判",104,629,19,gold);
-        else mark(clue(s.buyer),104,629,17,gold);
+        const bool open=!b.worked&&s.recoveryDay==b.day;
+        mark(TextFormat("第 %02d 天  /  %s",s.recoveryDay,clue(s.buyer)),119,475,18,RAYWHITE);
+        mark(TextFormat("%s    %s",inquiry_name(s.action),consequence(s.action,s.buyer)),119,512,18,
+             s.action==Inquiry::Accuse?red:gold);
+        const int patrol=s.after.premium(0)-s.before.premium(0);
+        const int trader=s.after.premium(1)-s.before.premium(1);
+        auto effects=b.port==1?TextFormat("本次调价    夜航商 %+d 币",trader):
+            TextFormat("本次调价    巡堤队 %+d 币    夜航商 %+d 币",patrol,trader);
+        mark(effects,119,554,17,teal);
+        if(open&&(s.action==Inquiry::None||s.action==Inquiry::Investigate))
+            mark(paused?"表决暂停中，恢复后可处置":!host?"等待房主处置旧箱":
+                s.action==Inquiry::Investigate?"T  拿出转手证据，与承运人谈判":
+                b.cash<3?"I 追查    V 赔付（缺钱）    Z 隐瞒    X 指控":
+                "I 追查    V 赔付 3 币    Z 隐瞒    X 指控",104,624,18,gold);
+    } else {
+        mark(s.code?"这批货尚未回流，转手人未知。":"交出第一单后，在这里查看出货联。",119,490,19,RAYWHITE);
+        mark("每三天最多寻回一批旧箱。虚线表示还有待查的转手。",119,539,17,muted);
     }
-    mark(TextFormat("街坊信任 %d    /    救援航线：%s",b.trust(),b.passage()==1?"通行":b.passage()<0?"关闭":"未核实"),
-        809,628,16,gold);
+    mark(TextFormat("第 %02d 天现况    信任 %+d    救援航线%s",b.day,now.trust,now.passage==1?"通行":now.passage<0?"关闭":"未核实"),
+        820,607,16,now.passage<0?red:gold);
+    mark(b.port==1?TextFormat("现价影响    夜航商 %+d",now.premium(1)):
+        TextFormat("现价影响    巡堤队 %+d    夜航商 %+d",now.premium(0),now.premium(1)),820,635,16,teal);
     DrawRectangle(820,150,354,447,paper);
     DrawCircle(997,169,8,ink);
-    mark("港务处    /    出货联",856,204,21,ink);
-    DrawLine(856,248,1135,248,ink);
+    mark("港务处    /    出货联",856,193,21,ink);
+    DrawLine(856,231,1135,231,ink);
     if (!s.code) {
         mark("尚无成交记录",856,300,22,ink);
         return;
     }
-    mark(TextFormat("NO. %05d",s.code),854,265,36,ink);
-    mark(TextFormat("出货日   第 %02d 天",s.sourceDay),856,325,19,ink);
-    mark(TextFormat("原买家   %s",buyer_name(s.buyer)),856,367,19,ink);
-    mark(TextFormat("货物     2 箱%s",s.tier==3?"维修件":s.tier==1?"一级货":"二级货"),856,410,19,ink);
-    mark(TextFormat("转手     %s",handoff_name(s.handoff)),856,453,19,ink);
-    mark(TextFormat("回收     %s",site_name(s.recovery)),856,496,19,ink);
+    mark(TextFormat("NO. %05d",s.code),854,242,34,ink);
+    mark(TextFormat("出货日   第 %02d 天",s.sourceDay),856,298,19,ink);
+    mark(TextFormat("原买家   %s",buyer_name(s.buyer)),856,336,19,ink);
+    mark(TextFormat("货物     2 箱%s",s.tier==3?"维修件":s.tier==1?"一级货":"二级货"),856,374,19,ink);
+    mark(TextFormat("实收     %d 港币",b.receipts[s.sourceDay-1].paid),856,412,19,ink);
+    mark(TextFormat("转手     %s",handoff_name(s.handoff)),856,450,19,ink);
+    mark(TextFormat("回收     %s",site_name(s.recovery)),856,488,19,ink);
     for(int x=860;x<1132;x+=6) DrawRectangle(x,547,1+(s.code+x)%4,24,ink);
 }
 bool trace_check(std::string& report){
@@ -271,7 +318,25 @@ bool inquiry_check(std::string& report) {
            after.passage()!=b.passage()||after.trust()!=b.trust()||after.inquire(action)||
            returned_on(after,5)||returned_on(after,6)) return false;
     }
-    report="4 dispositions persist; unverified accusation closes convoy; traced route +2";
+    report="D4 accusation and D7 negotiation must leave distinct histories";
+    Ledger sequence=seed;
+    if(!sequence.inquire(Inquiry::Accuse))return false;
+    for(int buyer:{0,0,2}){
+        if(!sequence.work()||!sequence.ship(buyer)||!sequence.settle()||!sequence.dawn())return false;
+    }
+    if(!sequence.inquire(Inquiry::Investigate)||!sequence.inquire(Inquiry::Negotiate)||
+       !sequence.work()||!sequence.ship(0)||!sequence.settle())return false;
+    const auto path=output/"Reopened";
+    fs::create_directories(path);
+    Ledger review;
+    if(!store_book(path,sequence)||!restore_book(path,review))return false;
+    auto first=trace(review,1),second=trace(review,4);
+    if(first.recoveryDay!=4||first.handoff!=2||first.action!=Inquiry::Accuse||
+       first.before.premium(1)!=0||first.after.premium(1)!=-2||first.after.premium(0)!=-1||
+       second.recoveryDay!=7||second.handoff!=1||second.action!=Inquiry::Negotiate||
+       second.before.premium(1)!=-2||second.after.premium(1)!=2||second.after.premium(0)!=0||
+       review.passage()!=1||review.trust()!=0||review.quote(1).pay!=32)return false;
+    report="4 dispositions persist; D4 false accusation -2, D7 negotiation +2, both histories restored";
     return true;
 }
 }

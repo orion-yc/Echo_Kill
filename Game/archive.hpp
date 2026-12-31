@@ -18,5 +18,5 @@ bool restore_book(const std::filesystem::path& root, Ledger& b,bool* recovered=n
 int recovery_test();
 bool verify_locked_save(const std::filesystem::path& dir);
 int save_test(bool read);
-void history_ui(Font ui,const Ledger& b,int page);
+void history_ui(Font ui,const Ledger& b,int selectedDay);
 }

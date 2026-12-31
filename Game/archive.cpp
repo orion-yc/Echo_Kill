@@ -169,31 +169,45 @@ int save_test(bool read) {
     return 0;
 }
 
-void history_ui(Font ui,const Ledger& b,int page) {
+void history_ui(Font ui,const Ledger& b,int selectedDay) {
     const Color ivory{235,232,213,255}, amber{255,175,78,255};
+    const Color sea{126,215,201,255},muted{156,180,183,255};
+    const int page=(selectedDay-1)/7;
     DrawRectangle(72,40,1136,639,{10,22,29,253});
     auto text=[&](const char* s,int x,int y,Color color) {
         DrawTextEx(ui,s,{float(x),float(y)},19,1,color);
     };
     text(TextFormat("港务账本    /   第 %d 周     逐日收支",page+1),111,77,amber);
-    text("日期     买家      实收     余款     堤防     浪潮     分工                 批号",111,127,ivory);
-    const char* buyers[]={"未成交","巡堤队","夜航商","拆船社"};
+    text("日期",111,127,muted);text("买家",198,127,muted);
+    text("实收",314,127,muted);text("余款",407,127,muted);
+    text("堤防",504,127,muted);text("浪潮",585,127,muted);
+    text("分工",678,127,muted);text("出货批号",849,127,muted);
+    text("旧箱回流 / 处置",980,127,muted);
     const char* work[]={"捞","机","店","堤","精","改"};
     for(int i=0;i<7;i++){
         auto r=b.receipts[page*7+i];
-        int y=186+i*56;
+        int y=179+i*51;
+        if(page*7+i+1==selectedDay){
+            DrawRectangle(97,y-10,1083,43,{31,62,66,255});
+            DrawRectangle(97,y-10,4,43,amber);
+        }
         if(!r.day) { text("尚未收工",111,y,{106,131,135,255}); continue; }
         text(TextFormat("%02d",r.day),111,y,ivory);
-        text(buyers[r.buyer+1],224,y,amber);
-        text(TextFormat("%d",r.paid),354,y,ivory);
-        text(TextFormat("%d",r.cash),467,y,ivory);
-        text(TextFormat("%d",r.wall),573,y,ivory);
-        text(TextFormat("%d",r.tide),680,y,ivory);
-        for(int j=0;j<4;++j) text(work[int(r.crew[j])],803+51*j,y,ivory);
+        if(r.inspection) text("检",152,y,amber);
+        text(buyer_name(r.buyer),198,y,amber);
+        text(TextFormat("%d",r.paid),314,y,ivory);
+        text(TextFormat("%d",r.cash),407,y,ivory);
+        text(TextFormat("%d",r.wall),504,y,ivory);
+        text(TextFormat("%d",r.tide),585,y,ivory);
+        for(int j=0;j<4;++j) text(work[int(r.crew[j])],678+35*j,y,ivory);
         auto batch=trace(b,r.day);
-        if(batch.code) text(TextFormat("%05i",batch.code),1010,y,amber);
-        if(r.inspection) text("检",1112,y,amber);
+        if(batch.code) text(TextFormat("%05i",batch.code),849,y,amber);
+        if(batch.recovery) text(TextFormat("%02d 日   %s",batch.recoveryDay,inquiry_name(batch.action)),980,y,sea);
     }
-    text("左右键  切换周次       TAB  返回",111,613,amber);
+    auto s=trace(b,selectedDay);
+    DrawLine(111,534,1166,534,{61,91,96,255});
+    text(s.recovery?TextFormat("%05d   /   %s   /   %s   /   %s",s.code,site_name(s.recovery),
+        handoff_name(s.handoff),consequence(s.action,s.buyer)):s.code?"这批货尚未回流。":"当日没有出货联。",111,554,sea);
+    text("上下选日期     左右换周     ENTER 查看出货联与港图     TAB 返回",111,613,amber);
 }
 }

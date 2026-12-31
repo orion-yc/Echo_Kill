@@ -193,7 +193,7 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
     bool market=false;
     bool routes=false;
     int batch=0;
-    int page=0;
+    int historyDay=1;
     Session net;
     if(perf&&!perf->open(net)) return 113;
     if(fallback) net.notice="主档不可读，已找到最近有效备份";
@@ -305,7 +305,8 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
     bool poll=false;
     const int sequence[]={0,KEY_F9,KEY_RIGHT,KEY_RIGHT,KEY_DOWN,KEY_LEFT,KEY_TAB,
         KEY_DOWN,KEY_DOWN,KEY_DOWN,KEY_DOWN,KEY_DOWN,KEY_ENTER,KEY_H,KEY_F10,0,
-        KEY_ENTER,KEY_B,KEY_THREE,KEY_ENTER,KEY_M,KEY_ESCAPE,KEY_N,KEY_B,KEY_ESCAPE,KEY_F9,KEY_TAB,0};
+        KEY_ENTER,KEY_B,KEY_THREE,KEY_ENTER,KEY_M,KEY_ESCAPE,KEY_N,KEY_TAB,KEY_ENTER,KEY_ESCAPE,
+        KEY_TAB,KEY_B,KEY_ESCAPE,KEY_F9,KEY_TAB,0};
     int step=0,prior=0;
     while (!WindowShouldClose()) {
         // Transitions which skip EndDrawing must still consume the last key edge.
@@ -351,7 +352,7 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
             painter.draw(world,{{-9,5,-13},{4,2,0},{0,1,0},52,CAMERA_PERSPECTIVE},t,net.present);
             begin_ui();
             options.draw(ui);
-            if(interfaceTest&&step==53) captured=capture(data,"keys.png");
+            if(interfaceTest&&step==61) captured=capture(data,"keys.png");
             EndMode2D();
             EndDrawing();
             poll=false;
@@ -429,8 +430,8 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
         const auto& me=world.crew[viewed];
         if(menu||world.job.live||world.job.ended) market=false;
         if(menu) routes=false;
-        if(!menu&&!world.book.route&&world.book.day>=15&&tapped(KEY_K)) routes=!routes;
-        if(!menu&&!world.job.live&&!world.job.ended&&world.book.day>=8&&tapped(KEY_Y))
+        if(!menu&&!chart&&!market&&!world.book.route&&world.book.day>=15&&tapped(KEY_K)) routes=!routes;
+        if(!menu&&!chart&&!routes&&!world.job.live&&!world.job.ended&&world.book.day>=8&&tapped(KEY_Y))
             market=!market;
         const unsigned myBit=1u<<viewed;
         auto update=[&](Controls cmd){
@@ -454,7 +455,7 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
         };
         if(!menu && !smoke && !market&&!routes&&!world.job.live && tapped(prefs.keys[Chart])) {
             chart=!chart;
-            batch=returned_on(world.book,world.book.day);
+            batch=history&&trace(world.book,historyDay).code?historyDay:returned_on(world.book,world.book.day);
             if(!batch) batch=next_record(world.book,0,-1);
         }
         if(menu || world.job.ended) chart=false;
@@ -472,7 +473,7 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
         } else if(chart) {
             if(tapped(KEY_LEFT)) batch=next_record(world.book,batch,-1);
             if(tapped(KEY_RIGHT)) batch=next_record(world.book,batch,1);
-            if(!viewed && batch && batch==returned_on(world.book,world.book.day)) {
+            if(!viewed && !world.council.paused(net.present) && batch && batch==returned_on(world.book,world.book.day)) {
                 if(tapped(KEY_I)) world.book.inquire(Inquiry::Investigate);
                 if(tapped(KEY_V)) world.book.inquire(Inquiry::Repay);
                 if(tapped(KEY_Z)) world.book.inquire(Inquiry::Conceal);
@@ -495,10 +496,18 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
                 }
             }
             update(plan);
-            if(tapped(KEY_TAB)) { history=!history; page=(book.day-1)/7; }
+            if(tapped(KEY_TAB)) {
+                history=!history;
+                historyDay=std::max(1,book.day-int(!book.settled));
+            }
             if(history){
-                if(tapped(KEY_LEFT)) page=std::max(0,page-1);
-                if(tapped(KEY_RIGHT)) page=std::min((book.day-1)/7,page+1);
+                const int last=std::max(1,book.day-int(!book.settled));
+                if(tapped(KEY_UP)) --historyDay;
+                if(tapped(KEY_DOWN)) ++historyDay;
+                if(tapped(KEY_LEFT)&&historyDay>7) historyDay-=7;
+                if(tapped(KEY_RIGHT)&&(historyDay-1)/7<(last-1)/7) historyDay+=7;
+                historyDay=std::clamp(historyDay,1,last);
+                if(tapped(KEY_ENTER)&&trace(book,historyDay).code) {chart=true;batch=historyDay;}
             } else if(viewed==0 && !world.council.paused(net.present)) {
                 if(tapped(KEY_L)) book.transfer();
                 if((book.failure||(book.day==14&&!book.expanded()&&!book.worked)) && tapped(KEY_R)) {
@@ -689,7 +698,7 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
             if(!world.job.live&&!world.job.ended) {
                 label("M  港图    B  账本",863,673,17,amber);
                 if(ledger || (smoke && frame==7)) {
-                    if(history) history_ui(ui,world.book,page);
+                    if(history) history_ui(ui,world.book,historyDay);
                     else {
                         ledger_ui(ui,world,buyer,viewed==0);
                         DrawTextEx(ui,writeError?"存档失败  S 重试":"TAB  查账",{966,610},17,1,amber);
@@ -697,11 +706,11 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
                     if(smoke) capture(data,"orders.png");
                 }
             }
-            if(chart) map_ui(ui,world.book,batch);
-            if(world.book.day>=8&&world.book.day<=14&&!world.job.live&&!world.job.ended)
+            if(chart) map_ui(ui,world.book,batch,!viewed,world.council.paused(net.present));
+            if(!chart&&!history&&world.book.day>=8&&world.book.day<=14&&!world.job.live&&!world.job.ended)
                 label(world.book.expanded()?"扩建已完成":"Y  拆船市场  /  第十四夜前完成扩建",343,647,17,amber);
             if(market) market_ui(ui,world.book,me.zone!=Zone::Market);
-            if(world.book.day>=15 && !world.book.route)
+            if(!chart&&!history&&world.book.day>=15 && !world.book.route)
                 label("K   拔锚资格与补救",487,646,17,amber);
             if(routes) routes_ui(ui,world.book);
             if(world.book.route) finale_ui(ui,world,viewed);
@@ -723,8 +732,10 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
             if(!capture(data,TextFormat("day-%d.png",world.book.day))) return 107;
             frame=world.book.day;
         }
-        if(interfaceTest&&step%2&&step>=31&&step<=41)
-            capture(data,TextFormat("ui-%d.png",step/2));
+        if(interfaceTest&&step%2&&step>=31&&step<=49) {
+            if(step==49&&(!history||!chart||batch!=1||trace(world.book,batch).code!=70013))return 115;
+            if(!capture(data,TextFormat("ui-%d.png",step/2)))return 116;
+        }
         if (smoke && frame>=8)
             captured &= capture(data,world.book.stage==3?TextFormat("ending-%d.png",frame-15):
                                 TextFormat("trip-%02d.png",frame-8));
@@ -746,10 +757,20 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
         if(!captured||!stored.load(data)||stored.keys[Use]!=KEY_H||stored.quality!=0||
            GetScreenWidth()!=1920||GetScreenHeight()!=1080||world.book.day!=2||
            world.book.cash!=16||world.book.receipts[0].buyer!=2||!menu||!options.keyboard) return 105;
-        log<<"1080p low, E -> H, D1 shipyard sold, chart closed, D2 cash=16, settings reopened PASS"<<std::endl;
+        log<<"1080p low, E -> H, D1 shipyard sold, chart closed, D2 cash=16, history -> 70013, settings reopened PASS"<<std::endl;
     }
     if(smoke) {
         Voyage view;
+        Ledger cases;
+        if(!restore_book(data/"Inquiries"/"Reopened",cases))return 117;
+        for(int i=0;i<3;++i) {
+            BeginDrawing();
+            ClearBackground({10,19,26,255});
+            if(i==2)history_ui(ui,cases,1);
+            else map_ui(ui,cases,i?4:1);
+            captured &= capture(data,i==2?"history.png":i?"chart-reopened.png":"chart-closed.png");
+            EndDrawing();
+        }
         auto shot=[&](const char* name,Vector3 pos,Vector3 target,int actors=0,bool hud=false) {
             BeginDrawing();
             painter.draw(view,{pos,target,{0,1,0},48,CAMERA_PERSPECTIVE},7.f,actors);
