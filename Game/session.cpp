@@ -80,6 +80,9 @@ struct Packet {
         for(auto& p:g.crew) {
             int z=int(p.zone);
             fields(p.pos,z,p.heading,p.carrying,p.walking,p.driving,p.mark,p.markTime);
+            fields(p.lastStep,p.gesture,p.actionTime,p.running);
+            if(p.gesture<0||p.gesture>int(Act::Market)||p.actionTime<0||p.actionTime>1)
+                throw std::runtime_error("gesture");
             if(z<0||z>4) throw std::runtime_error("zone");
             p.zone=Zone(z);
         }

@@ -101,6 +101,9 @@ static bool can_walk(Vector3 pos,Zone where) {
 void Voyage::tick(int seat,Controls pad,float dt) {
     auto& p=crew[seat];
     p.walking=false;
+    p.running=false;
+    p.actionTime=std::max(0.f,p.actionTime-dt);
+    if(!p.actionTime) p.gesture=0;
     p.markTime=std::max(0.f,p.markTime-dt);
     if(job.ended) return;
     if(book.stage==3) return;
@@ -115,6 +118,17 @@ void Voyage::tick(int seat,Controls pad,float dt) {
         return;
     }
     if(pad.start && seat==0 && can_begin()) { job.live=true; return; }
+    if((pad.use||pad.special||pad.machine||pad.barter||pad.drop) && target(seat)!=Act::None) {
+        p.lastStep=p.pos;
+        p.gesture=int(target(seat));
+        p.actionTime=.64f;
+        switch(target(seat)) {
+        case Act::Press:case Act::Pump: p.heading=-PI*.5f;break;
+        case Act::Crane:p.heading=PI*.5f;break;
+        case Act::Desk:case Act::Bench:p.heading=PI;break;
+        default:break;
+        }
+    }
     if(pad.barter && job.campaign && gap(p.pos,counter)<2.1f) {
         release_stock(); return;
     }
@@ -244,6 +258,7 @@ void Voyage::tick(int seat,Controls pad,float dt) {
     next.z-=cosf(p.heading)*step;
     walk(next);
     p.walking=true;
+    p.running=pad.run&&!p.carrying;
 }
 
 Camera3D follow(const Voyage& game,int seat,float yaw,float pitch) {

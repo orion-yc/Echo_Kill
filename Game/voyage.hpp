@@ -63,6 +63,10 @@ struct Mariner {
     bool driving = false;
     Vector3 mark{};
     float markTime=0;
+    Vector3 lastStep{};
+    int gesture=0;
+    float actionTime=0;
+    bool running=false;
 };
 struct Controls {
     float forward=0, side=0, yaw=0;

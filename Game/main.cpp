@@ -619,9 +619,9 @@ int run(bool smoke) {
     }
     if(smoke) {
         Voyage view;
-        auto shot=[&](const char* name,Vector3 pos,Vector3 target) {
+        auto shot=[&](const char* name,Vector3 pos,Vector3 target,int actors=0) {
             BeginDrawing();
-            painter.draw(view,{pos,target,{0,1,0},48,CAMERA_PERSPECTIVE},7.f,0);
+            painter.draw(view,{pos,target,{0,1,0},48,CAMERA_PERSPECTIVE},7.f,actors);
             captured &= capture(data,name);
             EndDrawing();
         };
@@ -634,6 +634,25 @@ int run(bool smoke) {
         shot("old-city.png",{-13.5f,4,-25},{-18,2,-36});
         shot("market.png",{14.8f,3.72f,-26},{19,2,-34.5f});
         shot("machine.png",{-.18f,2.87f,1.11f},{-3.26f,2.34f,3.22f});
+        for(int i=0;i<4;i++){
+            view.crew[i].pos={-3.6f+i*1.36f,1.2f,-2.3f};
+            view.crew[i].heading=0;
+        }
+        shot("crew-front.png",{-1.62f,2.76f,-6.63f},{-1.6f,2.1f,-2.3f},15);
+        for(auto& actor:view.crew) actor.heading=PI;
+        shot("crew-back.png",{-1.62f,2.76f,-6.63f},{-1.6f,2.1f,-2.3f},15);
+        view.crew[0].carrying=true;
+        view.crew[0].pos={11.f,9.2f,3.53f};
+        view.crew[0].heading=-.31f;
+        view.crew[1].pos={10.72f,9.2f,2.98f};
+        view.tick(1,{.use=true},.02f);view.tick(1,{},.32f);
+        if(view.crew[1].gesture!=int(Act::Pump)) return 34;
+        shot("crew-tools.png",{12.6f,10.87f,.67f},{10.35f,10.13f,2.88f},3);
+        shot("tool-contact.png",{10.43f,10.61f,1.06f},{10.28f,10.35f,2.72f},2);
+        view.crew[0].pos={-2.22f,1.2f,3.5f};
+        view.crew[0].carrying=false;
+        view.tick(0,{.use=true},.02f);view.tick(0,{},.29f);
+        shot("lever.png",{-2.7f,2.7f,1.48f},{-2.41f,2.42f,3.58f},1);
     }
     painter.release();
     if (ui.texture.id!=GetFontDefault().texture.id) UnloadFont(ui);

@@ -14,7 +14,7 @@ struct Painter {
 void fittings(const Voyage& w,float t);
 void industry(const Voyage& w,float t);
 void skyline(float t,bool lit);
-void worker(Vector3 pos,float yaw,float walk,int seat,bool carrying);
+void worker(Vector3 pos,float yaw,float walk,int seat,bool carrying,int gesture=0,float phase=0,bool driving=false);
 void boat_model(Vector3 pos,float heading,float time);
 void cargo(Vector3 center);
 void dock_model(const Power& grid);

@@ -49,8 +49,18 @@ static void geometry(const Voyage& g,Camera3D cam,float t,int mask) {
     for(int i=0;i<4;++i) if(mask&(1<<i)){
         if(ending==3 && (i==0||i==3)) continue;
         const auto& p=g.crew[i];
-        if (Vector3Distance(cam.position,Vector3Add(p.pos,{0,1.48f,0}))>.6f)
-            worker(p.pos,p.heading,p.walking?sinf(t*10):0,i,p.carrying);
+        float phase=Clamp(p.actionTime/.64f,0,1);
+        Vector3 foot=p.pos;
+        auto event=Act(p.gesture);
+        if(event==Act::Land||event==Act::Board||event==Act::Dock||event==Act::Market||event==Act::OldPier) {
+            foot=Vector3Lerp(foot,p.lastStep,phase*phase*(3-2*phase));
+            foot.y+=sinf(PI*phase)*.52f;
+        }
+        if(p.driving) foot.y+=.05f+.045f*sinf(t*2.7f);
+        if(Vector3Distance(cam.position,Vector3Add(foot,{0,1.48f,0}))>.6f) {
+            float stride=p.running?1.36f*sinf(t*14):sinf(t*9.4f);
+            worker(foot,p.heading,p.walking?stride:0,i,p.carrying,p.gesture,phase,p.driving);
+        }
     }
 }
 void Painter::draw(const Voyage& g,Camera3D cam,float t,int mask) const {

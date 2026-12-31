@@ -1,6 +1,7 @@
 #include "render.hpp"
 #include "rlgl.h"
 #include <cmath>
+#include <algorithm>
 
 namespace ek {
 namespace {
@@ -64,22 +65,35 @@ void boat_model(Vector3 p, float heading, float t) {
     rlPopMatrix();
 }
 
-void worker(Vector3 p,float yaw,float walk,int seat,bool carrying) {
+void worker(Vector3 p,float yaw,float walk,int seat,bool carrying,int gesture,float phase,bool driving) {
     static constexpr Color coats[]={orange,blue,paint,{84,113,89,255}};
-    const auto coat=coats[seat%4];
+    auto coat=coats[seat%4];
+    coat.a=250;
+    const auto action=Act(gesture);
+    const bool tool=action==Act::Pump||action==Act::Bench||action==Act::Cable;
+    const float motion=sinf(PI*phase);
     outfit=true;
     frame(p,yaw);
+    if(driving&&carrying) {outfit=false;cargo({0,.38f,.94f});outfit=true;}
+    carrying=carrying&&!driving;
+    const float widths[]={1.f,.89f,.96f,1.065f};
+    const float heights[]={1.f,.94f,1.023f,.975f};
+    rlScalef(widths[seat],heights[seat],.94f);
     const float bounce=.047f*fabsf(walk);
+    const float crouch=tool?.17f*motion:action==Act::Collect?.26f*motion:0.f;
     for (float side:{-1.f,1.f}) {
         const float hip=side*.13f, step=side*walk;
-        const Vector3 knee{hip,.49f,-.21f*step-.04f};
+        const Vector3 knee{hip,.49f-crouch*.44f,-.21f*step-.04f-crouch};
         Vector3 ankle{hip,.14f+.12f*std::max(step,0.f),-.29f*step};
-        pipe({hip,.86f,0},knee,.112f,blackiron);
+        pipe({hip,.86f-crouch,0},knee,.112f,blackiron);
+        DrawSphereEx(knee,.108f,8,12,blackiron);
+        box(hip,knee.y,knee.z-.097f,.153f,.142f,.065f,{60,65,59,255});
         pipe(knee,ankle,.095f,{52,63,70,255});
         box(hip,ankle.y-.045f,ankle.z-.058f,.196f,.18f,.34f,{32,32,29,255});
         pipe({hip,ankle.y,ankle.z},{hip,.32f,ankle.z},.11f,blackiron);
     }
-    rlTranslatef(0,bounce,0);
+    rlTranslatef(0,bounce-crouch,0);
+    rlTranslatef(0,.87f,0);rlRotatef(-3.5f*fabsf(walk)-14*crouch,1,0,0);rlTranslatef(0,-.87f,0);
     DrawCylinderEx({0,.79f,0},{0,1.39f,0},.255f,.282f,14,coat);
     DrawCylinderEx({0,.91f,0},{0,.995f,0},.266f,.27f,14,blackiron);
     DrawCylinderEx({0,1.26f,0},{0,1.305f,0},.281f,.285f,14,{218,194,123,255});
@@ -87,25 +101,97 @@ void worker(Vector3 p,float yaw,float walk,int seat,bool carrying) {
     box(0,1.29f,.357f,.34f,.15f,.055f,{104,99,75,255});
     box(0,1.29f,.39f,.16f,.052f,.015f,paint);
     for(float s:{-1.f,1.f}) {
-        const Vector3 a{s*.27f,1.365f,0}, b{s*.34f,1.07f,carrying?-.16f:.125f*walk*s};
-        const Vector3 c{s*.345f,carrying?1.1f:.80f,carrying?-.49f:.26f*walk*s-.095f};
+        const Vector3 a{s*.27f,1.365f,0};
+        Vector3 b{s*.34f,1.07f,carrying?-.16f:.125f*walk*s};
+        Vector3 c{s*.345f,carrying?1.1f:.80f,carrying?-.49f:.26f*walk*s-.095f};
+        if(carrying) {
+            c.x=s*.399f;
+            c.y-=crouch;
+        } else if(driving) {
+            b={s*.317f,1.18f,-.18f};
+            c={s*.19f,1.01f,-.435f};
+        } else if(s>0 && motion>0) {
+            b.y+=motion*.24f;b.z-=motion*.24f;
+            c.y+=motion*(tool?.42f:.58f)+.11f*sinf(phase*PI*4);
+            c.z-=motion*.48f;
+            if(action==Act::Press || action==Act::Crane) {
+                const float aim=action==Act::Press?.85f:1.3f;
+                c.y=.80f+motion*(aim-.8f+.13f*(phase-.5f));
+                c.z=-.08f-motion*std::clamp((action==Act::Press?p.x+2.72f:3.32f-p.x)/.94f-.10f,.08f,.55f);
+                b.y-=.1f*motion;
+            }
+            if(action==Act::Pump) {
+                c.z=-.06f-motion*std::clamp((p.x-10.12f)/.94f-.15f,.05f,.51f);
+                b.z=c.z*.48f;
+            }
+            if(tool) {
+                Vector3 top{c.x,c.y+.36f,c.z-.08f};
+                pipe(c,top,.031f,zinc);
+                pipe({c.x-.09f,top.y,top.z},{c.x+.08f,top.y,top.z},.053f,paint);
+            }
+        }
         DrawSphereEx(a,.117f,7,10,coat);
         pipe(a,b,.108f,coat);
         DrawSphereEx(b,.104f,6,9,coat);
         pipe(b,c,.085f,coat);
+        pipe({c.x,c.y+.035f,c.z},{c.x,c.y+.074f,c.z},.096f,{183,170,114,255});
         DrawSphereEx(c,.096f,6,9,blackiron);
         box(s*.125f,1.065f,.356f,.042f,.19f,.039f,blackiron);
+        pipe({s*.152f,1.422f,-.19f},{s*.084f,.953f,-.26f},.036f,blackiron);
+        box(s*.202f,.914f,.164f,.114f,.16f,.154f,{107,86,58,255});
+        box(s*.194f,.953f,.244f,.043f,.049f,.015f,paint);
     }
     pipe({0,1.39f,0},{0,1.52f,0},.165f,blackiron);
     DrawSphereEx({0,1.62f,0},.194f,10,14,{110,81,63,255});
-    DrawSphereEx({0,1.718f,0},.209f,9,14,paint);
-    pipe({0,1.68f,-.025f},{0,1.72f,-.025f},.241f,paint);
+    const Color hats[]={paint,{49,68,78,255},{153,76,36,255},{110,116,88,255}};
+    DrawSphereEx({0,1.718f,0},.209f,13,20,hats[seat]);
+    pipe({0,1.68f,-.025f},{0,1.72f,-.025f},seat==0?.252f:.218f,hats[seat]);
     box(0,1.617f,-.14f,.34f,.105f,.119f,blackiron);
     box(0,1.615f,-.203f,.266f,.066f,.01f,{85,120,132,255});
     box(0,1.759f,-.2f,.135f,.09f,.065f,bulb);
     pipe({0,1.535f,-.12f},{0,1.535f,-.24f},.081f,blackiron);
+    for(float s:{-1.f,1.f}){
+        pipe({s*.18f,1.61f,0},{s*.225f,1.61f,0},.081f,blackiron);
+        pipe({s*.194f,1.36f,.18f},{s*.14f,.932f,.204f},.041f,blackiron);
+        box(s*.088f,1.17f,-.274f,.142f,.14f,.047f,coat);
+        box(s*.088f,1.211f,-.304f,.144f,.038f,.021f,zinc);
+    }
+    switch(seat) {
+    case 0:
+        box(-.215f,1.37f,.135f,.134f,.241f,.115f,blackiron);
+        pipe({-.232f,1.46f,.15f},{-.28f,1.93f,.18f},.011f,blackiron);
+        box(.202f,1.443f,-.072f,.126f,.092f,.18f,bulb);
+        for(int i=0;i<3;i++) box(0,1.766f+i*.038f,.165f,.147f-i*.018f,.017f,.068f,blackiron);
+        break;
+    case 1:
+        box(0,1.61f,-.216f,.37f,.33f,.1f,blue);
+        box(0,1.63f,-.276f,.31f,.155f,.045f,blackiron);
+        box(0,1.631f,-.305f,.245f,.087f,.018f,{87,154,159,255});
+        for(int i=0;i<3;i++) pipe({-.146f,1.39f+i*.066f,.373f},{.146f,1.39f+i*.066f,.373f},.03f,i%2?paint:zinc);
+        pipe({.225f,.812f,.16f},{.27f,1.216f,.201f},.029f,zinc);
+        break;
+    case 2:
+        for(float s:{-1.f,1.f}) {
+            pipe({s*.112f,.868f,.42f},{s*.112f,1.46f,.42f},.101f,blue);
+            pipe({s*.112f,1.17f,.42f},{s*.112f,1.234f,.42f},.107f,paint);
+            pipe({s*.112f,1.46f,.42f},{s*.112f,1.535f,.42f},.044f,zinc);
+            pipe({s*.093f,1.621f,-.187f},{s*.093f,1.621f,-.258f},.078f,{61,139,151,255});
+        }
+        pipe({.11f,1.5f,.44f},{.262f,1.59f,.12f},.024f,blackiron);
+        pipe({.262f,1.59f,.12f},{.052f,1.53f,-.236f},.024f,blackiron);
+        break;
+    case 3:
+        box(0,1.209f,.392f,.47f,.62f,.256f,blackiron);
+        for(int i=0;i<4;i++){
+            box(0,1.021f+i*.121f,.53f,.416f,.083f,.06f,i%2?paint:orange);
+            box(.115f,1.021f+i*.121f,.566f,.071f,.037f,.01f,bulb);
+        }
+        pipe({-.198f,1.45f,.39f},{-.215f,2.04f,.39f},.021f,zinc);
+        DrawSphereEx({-.215f,2.053f,.39f},.062f,8,8,bulb);
+        break;
+    }
     outfit=false;
-    if(carrying) cargo({0,1.06f,-.52f});
+    if(carrying) cargo({0,1.06f-crouch,-.52f});
     rlPopMatrix();
 }
 
