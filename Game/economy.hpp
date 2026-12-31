@@ -23,6 +23,10 @@ struct Receipt {
     bool inspection=false;
     std::array<Work,4> crew{};
 };
+struct NightPreview {
+    Receipt receipt{};
+    int defense=0,heat=0,failure=0;
+};
 struct Workshop {
     int salvage=1, dismantled=0, symbol=0, blueprints=0;
     int slots=1, queued=0;
@@ -76,6 +80,7 @@ struct Ledger {
     bool assign(int worker,Work work);
     bool reserve(Work work,unsigned eligible=15);
     Forecast forecast() const;
+    NightPreview preview(int buyer) const;
     bool work();
     bool dawn();
     Offer quote(int buyer) const;

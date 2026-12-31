@@ -46,6 +46,23 @@ bool Ledger::ship(int buyer) {
     return true;
 }
 
+NightPreview Ledger::preview(int buyer) const {
+    // Use the actual shift, delivery and night rules on a private copy. Do not
+    // award stock, advance the day, or trigger a real inspection on hover.
+    if(settled||failure||!quote(buyer).amount)return {};
+    Ledger trial=*this;
+    if(!trial.worked&&!trial.work())return {};
+    int beforeWall=trial.wall,beforeHeat=trial.heat;
+    trial.ship(buyer);
+    NightPreview result;
+    result.defense=trial.wall-beforeWall;
+    result.heat=trial.heat-beforeHeat;
+    if(!trial.settle())return {};
+    result.receipt=trial.receipts[day-1];
+    result.failure=trial.failure;
+    return result;
+}
+
 bool Ledger::settle() {
     if(!worked||settled) return false;
     inspected=heat>=4;
@@ -83,6 +100,8 @@ bool night_check(std::string& report) {
     int money[]={13,23,16},walls[]={7,5,5};
     for(int i=0;i<3;++i) {
         Ledger b;
+        auto f=b.preview(i).receipt;
+        if(f.buyer!=i||f.cash!=money[i]||f.wall!=walls[i]||b.cash!=8||b.worked||b.receipts[0].day)return false;
         if(!b.work()||!b.ship(i)||!b.settle()||b.settle()||b.cash!=money[i]||b.wall!=walls[i])
             return false;
         if(!b.dawn()||b.swell()!=(i==1?3:2)||b.salvageBonus!=(i==2?1:0)) return false;
@@ -95,7 +114,16 @@ bool night_check(std::string& report) {
         if(!b.settle()||b.inspected!=(h>=4)||b.heat!=(h>=4?0:h)||
             b.wall!=(h>=4?7:8)||b.cash!=balance||b.failure!=(balance<0?1:0)) return false;
     }
-    report="night 1: 13/7, 23/5, 16/5; heat=3,4,5 cash=-1,0,1 passed";
+    report="preview inspection, cap and shortage";
+    Ledger danger;
+    danger.wall=8;danger.heat=3;
+    const auto patrol=danger.preview(0),trader=danger.preview(1);
+    if(patrol.defense||patrol.receipt.wall!=8||!trader.receipt.inspection||trader.receipt.cash!=11||
+       trader.receipt.heat||trader.receipt.wall!=7||danger.heat!=3||danger.wall!=8)return false;
+    danger.assign(1,Work::Shop);
+    const auto shortage=danger.preview(1).receipt;
+    if(shortage.buyer!=-1||shortage.paid||shortage.inspection||shortage.cash!=7)return false;
+    report="night 1: 13/7, 23/5, 16/5; preview cap, shortage, inspection; heat=3,4,5 cash=-1,0,1 passed";
     return true;
 }
 

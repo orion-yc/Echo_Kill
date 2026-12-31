@@ -80,9 +80,9 @@ const char* clue(int buyer) {
 }
 const char* choice(int source,int buyer) {
     static const char* labels[3][3]={
-        {"修复旧灯  堤防 +1","追查假章  加价 4 币","拆出灯芯  废件 +2"},
-        {"协助调查  风声 -2","归还货箱  加价 8 币","换取线索  废件 +3"},
-        {"递交名单  风声 -1","秘密送修  加价 5 币","重开船坞  废件 +4"}
+        {"修复旧灯","追查假章","拆出灯芯"},
+        {"协助调查","归还货箱","换取线索"},
+        {"递交名单","秘密送修","重开船坞"}
     };
     return source>=0&&source<=2&&buyer>=0&&buyer<=2?labels[source][buyer]:"";
 }

@@ -771,6 +771,21 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
             captured &= capture(data,i==2?"history.png":i?"chart-reopened.png":"chart-closed.png");
             EndDrawing();
         }
+        Voyage pricing;
+        if(!restore_book(data/"Branches"/"source-1",pricing.book)||!pricing.tomorrow())return 118;
+        auto checkOffer=[&](const char* name,int selected) {
+            BeginDrawing();
+            ClearBackground({10,19,26,255});
+            ledger_ui(ui,pricing,selected,true);
+            captured &= capture(data,name);
+            EndDrawing();
+        };
+        checkOffer("orders-return.png",1);
+        pricing=Voyage{};
+        pricing.book.heat=3;pricing.book.wall=8;
+        checkOffer("orders-inspection.png",1);
+        pricing.book.assign(1,Work::Shop);
+        checkOffer("orders-short.png",1);
         auto shot=[&](const char* name,Vector3 pos,Vector3 target,int actors=0,bool hud=false) {
             BeginDrawing();
             painter.draw(view,{pos,target,{0,1,0},48,CAMERA_PERSPECTIVE},7.f,actors);

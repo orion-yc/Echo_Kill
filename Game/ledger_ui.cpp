@@ -38,8 +38,9 @@ void ledger_ui(Font ui,const Voyage& g,int selected,bool host) {
     if(b.warehouse==2) write(TextFormat("常客 %s    L 备用仓 %d/2",buyer_name(b.regular),b.locker),
         848,135,17,gold);
     static const char* buyers[]={"巡堤队","夜航商","拆船社"};
-    static const char* effect[]={"堤防 +2","风声 +2   次夜潮汐 +1","废件 +2   明日打捞 +1"};
     auto old=trace(b,returned_on(b,b.day));
+    const auto f=b.forecast();
+    const auto outcome=b.preview(selected);
     for(int i=0;i<3;i++){
         auto o=b.quote(i);
         int x=116+354*i;
@@ -56,11 +57,32 @@ void ledger_ui(Font ui,const Voyage& g,int selected,bool host) {
         }
         write(TextFormat("%d 箱%s",o.amount,o.tier==3?"维修件":o.tier==1?"一级货":"二级货"),x+19,263,19,ivory);
         write(TextFormat("%d 币",o.pay),x+225,256,26,gold);
-        write(effect[i],x+19,old.code?296:317,18,muted);
-        if(old.code) write(choice(old.buyer,i),x+19,329,16,gold);
+        const auto night=i==selected?outcome:b.preview(i);
+        const auto& receipt=night.receipt;
+        const bool deliver=receipt.buyer==i;
+        const int wall=deliver?night.defense:o.defense, heat=deliver?night.heat:o.heat;
+        const char* effect=i==0?
+            (o.heat?TextFormat("堤防 %+d   风声 %+d",wall,heat):wall?TextFormat("堤防 %+d",wall):"堤防已满"):
+            i==1?(b.day==21?TextFormat("风声 %+d",heat):TextFormat("风声 %+d   次夜潮汐 +%d",heat,o.nextWave)):
+            b.day==21?TextFormat("废件 +%d",o.parts):
+            TextFormat("废件共 %d 份   明日打捞 +%d",o.parts,o.nextCatch);
+        write(effect,x+19,295,18,muted);
+        if(b.settled) write(b.ordered==i?"已交货":"未成交",x+19,327,17,b.ordered==i?gold:muted);
+        else if(receipt.day&&!deliver)
+            write(TextFormat("缺 %d 箱，无法成交",o.amount-(o.tier==2?f.refined:f.common)),x+19,327,17,gold);
+        else if(old.code) {
+            Offer bonus;
+            apply_return(bonus,old.buyer,i);
+            const char* detail=i==2?TextFormat("其中旧箱奖励 %d 份",bonus.parts):
+                i==1?TextFormat("已含旧箱加价 %d 币",bonus.pay):
+                bonus.heat?(heat==bonus.heat?"已计入降风声":"风声最低为 0"):
+                wall==o.defense?"已计入旧灯加固":"堤防上限为 9";
+            write(TextFormat("%s    %s",choice(old.buyer,i),detail),x+19,327,16,gold);
+        }
+        else if(receipt.day) write(TextFormat("夜末 %d 币   堤防 %d   %s",receipt.cash,receipt.wall,
+            receipt.inspection?"临检":""),x+19,327,17,receipt.inspection||on?gold:ivory);
     }
     auto o=b.quote(selected);
-    const auto f=b.forecast();
     int gap=o.amount-(o.tier==2?f.refined:f.common);
     static const char* staff[]={"领班","铜铃","飞鱼","灯芯"};
     static const char* duties[]={"打捞","开机","门市","补堤","精制","改装"};
@@ -98,16 +120,21 @@ void ledger_ui(Font ui,const Voyage& g,int selected,bool host) {
     if(b.day==14&&!b.expanded())
         problem=host?"尚未扩建：按 Y 进入市场，完成设备、车间和吊机分配。资金不足可按 R 从第八天重试。":
             "尚未扩建：请房主按 Y 进入市场，完成设备、车间和吊机分配。";
-    write(problem?problem:TextFormat("工后预估    港币 %d    废件 %d    一级货 %d    二级货 %d    堤防 %d    风声 %d",
-        f.cash,f.parts,f.common,f.refined,f.wall,f.heat),116,473,19,problem?gold:ivory);
-    if(f.borrowed) write("信用进货：赊购六份，次日付 4 币",675,515,17,gold);
-    else if(f.automated) write("机械臂自动生产一批",675,515,17,gold);
-    if(!problem) write(b.ordered>=0?TextFormat("今日已交付：%s",buyers[b.ordered]):b.worked?
-        "今日缺货，库存及门市收入已保留":gap>0?
-        TextFormat("还缺 %d 箱%s，缺货时保留库存",gap,o.tier==3?"维修件":o.tier==1?"一级货":"二级货"):"库存充足，可以交货",
-        116,520,19,muted);
+    write(problem?problem:TextFormat("工后    港币 %d    废件 %d    %s %d    二级货 %d    堤防 %d    风声 %d",
+        f.cash,f.parts,b.port==2?"维修件":"一级货",f.common,f.refined,f.wall,f.heat),116,473,19,problem?gold:ivory);
+    if(f.borrowed) write("赊购六份，明日还 4 币",879,473,17,gold);
+    else if(f.automated) write("机械臂代产一批",879,473,17,gold);
+    if(!problem&&outcome.receipt.day) {
+        const auto& r=outcome.receipt;
+        const char* loss[]={"","破产","决堤","续租失败","无拔锚资格"};
+        const char* trade=gap>0?"缺货不扣货":buyer_name(r.buyer);
+        write(TextFormat("预计夜末    %s    余 %d 币    堤防 %d    风声 %d    租金 -7    %s    %s",
+            trade,r.cash,r.wall,r.heat,r.inspection?"临检 -12 币、堤防 -1":"未触发临检",
+            loss[std::clamp(outcome.failure,0,4)]),116,517,18,
+            outcome.failure||r.inspection?Color{255,146,118,255}:Color{125,218,194,255});
+    }
     if(old.code) {
-        write(TextFormat("旧箱 %05d  /  %s    %s    金额已含加价    M 看港图",old.code,buyer_name(old.buyer),
+        write(TextFormat("旧箱 %05d  /  %s    %s    报价已含回流奖励    M 看港图",old.code,buyer_name(old.buyer),
             clue(old.buyer)),116,562,17,gold);
     } else {
         write(b.canRefine?"精制可用：两箱一级换两箱二级":b.pressCount>=2?"明早解锁精制":
