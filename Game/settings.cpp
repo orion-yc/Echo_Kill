@@ -5,6 +5,19 @@
 
 namespace ek {
 Preferences prefs;
+static std::array<bool,512> edges{};
+static int firstKey=0;
+void sample_keys(){
+    edges.fill(false);
+    firstKey=0;
+    for(int code=GetKeyPressed();code;code=GetKeyPressed()) {
+        if(!firstKey)firstKey=code;
+        if(code>0&&code<int(edges.size()))edges[code]=true;
+    }
+}
+bool tapped(int code){
+    return code>0&&code<int(edges.size())&&(edges[code]||IsKeyPressed(code));
+}
 namespace {
 constexpr const char* modes[]{"1280 x 720","1600 x 900","1920 x 1080","无边框全屏"};
 constexpr const char* qualities[]{"低","中","高"};
@@ -99,26 +112,26 @@ void Options::show(const Preferences& active){
 }
 bool Options::input(Preferences& active,const fs::path& data){
     if(listening){
-        int key=GetKeyPressed();
+        int key=firstKey;
         if(!key) return false;
         if(key==KEY_ESCAPE||draft.bind(row,key)){ listening=false;error=""; }
         else error="该键是固定快捷键，请换一个字母键、空格、Shift 或左 Ctrl";
         return false;
     }
-    if(IsKeyPressed(KEY_ESCAPE)) {open=false;return false;}
-    if(IsKeyPressed(KEY_TAB)){keyboard=!keyboard;row=0;error="";}
-    if(IsKeyPressed(KEY_HOME)) draft={};
+    if(tapped(KEY_ESCAPE)) {open=false;return false;}
+    if(tapped(KEY_TAB)){keyboard=!keyboard;row=0;error="";}
+    if(tapped(KEY_HOME)) draft={};
     int count=keyboard?BindCount:10;
-    row=(row+count+IsKeyPressed(KEY_DOWN)-IsKeyPressed(KEY_UP))%count;
-    if(IsKeyPressed(KEY_F10)){
+    row=(row+count+tapped(KEY_DOWN)-tapped(KEY_UP))%count;
+    if(tapped(KEY_F10)){
         if(!draft.save(data)) {error="无法保存设置，请检查游戏所在目录";return false;}
         active=draft;open=false;return true;
     }
     if(keyboard) {
-        if(IsKeyPressed(KEY_ENTER)){while(GetKeyPressed()){} listening=true;}
+        if(tapped(KEY_ENTER)) listening=true;
         return false;
     }
-    int delta=IsKeyPressed(KEY_RIGHT)-IsKeyPressed(KEY_LEFT);
+    int delta=tapped(KEY_RIGHT)-tapped(KEY_LEFT);
     if(!delta) return false;
     auto& s=draft.sound;
     int* values[]={&draft.window,&draft.quality,&draft.fps,&draft.sensitivity,&draft.shake,

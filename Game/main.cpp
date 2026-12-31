@@ -165,6 +165,8 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
     SetConfigFlags(testing ? FLAG_WINDOW_HIDDEN : 0);
     InitWindow(1280,720,"Echo_Kill");
     if (!IsWindowReady()) return 2;
+    bool direct=game_input(GetWindowHandle());
+    log<<"window=Echo_Kill direct_keys="<<direct<<std::endl;
     if(smoke) SetTargetFPS(60);
     else prefs.display();
     auto ui = load_ui();
@@ -313,6 +315,7 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
             if(step>=int(std::size(sequence)*2)) break;
             prior=step%2?0:sequence[step/2];
             if(prior) PlayAutomationEvent({0,2,{prior}});
+            if(prior==KEY_B) PlayAutomationEvent({0,1,{prior}});
             if(prior) log<<step/2<<" key="<<prior<<" menu="<<menu<<" book="<<ledger<<" D="<<world.book.day<<std::endl;
             step++;
         }
@@ -325,6 +328,7 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
             if(result<0) return 106;
             if(result>0) break;
         }
+        sample_keys();
         if(online && net.mode==Session::Offline) {
             world={}; menu=true; playing=ledger=history=chart=market=routes=false;if(!testing) EnableCursor();
         }
@@ -333,7 +337,7 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
         }
         viewed=std::max(net.seat,0);
         bool pending=net.mode==Session::Client && net.seat<0;
-        if(menu&&!pending&&!entering&&!smoke&&!options.open&&IsKeyPressed(KEY_F9)) options.show(prefs);
+        if(menu&&!pending&&!entering&&!smoke&&!options.open&&tapped(KEY_F9)) options.show(prefs);
         if(options.open) {
             int quality=prefs.quality;
             if(options.input(prefs,data)){
@@ -353,36 +357,37 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
             continue;
         }
         if (menu && !pending && !entering && !smoke && !online) {
-            for(int k=0;k<3;k++) if(IsKeyPressed(KEY_ONE+k)&&profile.start(world,k)) {
+            for(int k=0;k<3;k++) if(tapped(KEY_ONE+k)&&profile.start(world,k)) {
                 menu=ledger=history=writeError=false;
                 yaw=0;pitch=.39f;buyer=world.book.assignedBuyer;
                 if(!testing) DisableCursor();
             }
-            if(available && IsKeyPressed(KEY_C)) {
+            if(available && tapped(KEY_C)) {
                 world={}; world.book=resumed;
+                log<<"continue day="<<resumed.day<<" cash="<<resumed.cash<<" wall="<<resumed.wall<<std::endl;
                 world.grid.scrap=resumed.parts; world.grid.goods=resumed.common;
                 buyer=resumed.assignedBuyer;
                 ledger=world.book.settled&&!world.book.route;
                 menu=false; history=false; yaw=0; pitch=.39f; if(!testing) DisableCursor();
             }
-            if(IsKeyPressed(KEY_H) && net.open(passage?passage->port:27077,passage!=nullptr)) {
+            if(tapped(KEY_H) && net.open(passage?passage->port:27077,passage!=nullptr)) {
                 menu=false;if(!testing)DisableCursor();
             }
-            if(IsKeyPressed(KEY_J)) {
+            if(tapped(KEY_J)) {
                 entering=true;ip.clear();
                 while(GetCharPressed()){}
             }
-            if(IsKeyPressed(KEY_G)) {
+            if(tapped(KEY_G)) {
                 if(broker.empty()) net.notice="请先在玩家目录的 relay.txt 填写中继地址";
                 else if(net.relay(broker,27078)) { menu=false; DisableCursor(); }
             }
-            if(IsKeyPressed(KEY_U)&&!lastRoom.empty()) {
+            if(tapped(KEY_U)&&!lastRoom.empty()) {
                 if(lastRoom.starts_with("R")) net.relay(broker,27078,lastRoom);
                 else net.join(lastRoom,27077);
                 continue;
             }
         }
-        if (IsKeyPressed(KEY_ESCAPE)) {
+        if (tapped(KEY_ESCAPE)) {
             if(routes) {routes=false;continue;}
             if(market){market=false;continue;}
             if(chart) {chart=false; continue;}
@@ -395,7 +400,7 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
             menu=true;
             if(!testing) EnableCursor();
         }
-        if (menu && online && IsKeyPressed(KEY_L)) {
+        if (menu && online && tapped(KEY_L)) {
             net.leave(); world={}; viewed=0; yaw=0; playing=pending=false;
         }
         if (entering) {
@@ -403,8 +408,8 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
                 if(c>='a'&&c<='z') c-=32;
                 if(ip.size()<15 && ((c>='0' && c<='9')||c=='.'||(c>='A'&&c<='Z'))) ip+=char(c);
             }
-            if(IsKeyPressed(KEY_BACKSPACE)&&!ip.empty()) ip.pop_back();
-            if(IsKeyPressed(KEY_ENTER)){
+            if(tapped(KEY_BACKSPACE)&&!ip.empty()) ip.pop_back();
+            if(tapped(KEY_ENTER)){
                 entering=false;
                 if(ip.starts_with("R")){
                     if(broker.empty()) net.notice="未设置中继地址";
@@ -413,7 +418,7 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
                 if(net.mode==Session::Client) lastRoom=ip.empty()?"127.0.0.1":ip;
                 continue;
             }
-        } else if(menu && !pending && (IsKeyPressed(KEY_ENTER)||(smoke && frame==4))) {
+        } else if(menu && !pending && (tapped(KEY_ENTER)||(smoke && frame==4))) {
             menu=false;
             if(!testing) DisableCursor();
         }
@@ -425,20 +430,20 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
         const auto& me=world.crew[viewed];
         if(menu||world.job.live||world.job.ended) market=false;
         if(menu) routes=false;
-        if(!menu&&!world.book.route&&world.book.day>=15&&IsKeyPressed(KEY_K)) routes=!routes;
-        if(!menu&&!world.job.live&&!world.job.ended&&world.book.day>=8&&IsKeyPressed(KEY_Y))
+        if(!menu&&!world.book.route&&world.book.day>=15&&tapped(KEY_K)) routes=!routes;
+        if(!menu&&!world.job.live&&!world.job.ended&&world.book.day>=8&&tapped(KEY_Y))
             market=!market;
         const unsigned myBit=1u<<viewed;
         auto update=[&](Controls cmd){
             if(!menu&&!ledger&&!chart&&!market&&!routes&&!world.job.phase&&!world.job.ended) {
-                cmd.barter=IsKeyPressed(KEY_T);
-                if(IsKeyPressed(KEY_X)) cmd.machine=4;
-                if(IsKeyPressed(KEY_ONE)) cmd.machine=5;
-                if(IsKeyPressed(KEY_TWO)) cmd.machine=6;
-                for(int i=0;i<5;i++) if(IsKeyPressed(KEY_THREE+i)) cmd.machine=8+i;
-                if(IsKeyPressed(KEY_Z)) cmd.machine=7;
+                cmd.barter=tapped(KEY_T);
+                if(tapped(KEY_X)) cmd.machine=4;
+                if(tapped(KEY_ONE)) cmd.machine=5;
+                if(tapped(KEY_TWO)) cmd.machine=6;
+                for(int i=0;i<5;i++) if(tapped(KEY_THREE+i)) cmd.machine=8+i;
+                if(tapped(KEY_Z)) cmd.machine=7;
             }
-            if(net.mode!=Session::Offline && IsKeyPressed(KEY_P))
+            if(net.mode!=Session::Offline && tapped(KEY_P))
                 cmd.pause=!(world.council.pause&myBit);
             net.step(world,cmd,ledger&&net.mode==Session::Offline ? 0.f : std::min(GetFrameTime(),.05f));
             if(!viewed&&world.book.settled&&available&&
@@ -448,7 +453,7 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
                 if(!writeError) resumed=world.book;
             }
         };
-        if(!menu && !smoke && !market&&!routes&&!world.job.live && IsKeyPressed(prefs.keys[Chart])) {
+        if(!menu && !smoke && !market&&!routes&&!world.job.live && tapped(prefs.keys[Chart])) {
             chart=!chart;
             batch=returned_on(world.book,world.book.day);
             if(!batch) batch=next_record(world.book,0,-1);
@@ -456,48 +461,48 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
         if(menu || world.job.ended) chart=false;
         if(world.job.live || world.job.ended || world.book.route) ledger=false;
         else if(!menu && world.book.failure) ledger=true;
-        else if(!menu&&!market&&!routes&&!chart&&IsKeyPressed(prefs.keys[Book])) { ledger=!ledger; history=false; }
+        else if(!menu&&!market&&!routes&&!chart&&tapped(prefs.keys[Book])) { ledger=!ledger; history=false; }
         if(routes) {
             if(!viewed&&!world.council.paused(net.present))
-                for(int i=1;i<=3;++i) if(IsKeyPressed(KEY_ZERO+i)) world.book.rescue_plan(i);
+                for(int i=1;i<=3;++i) if(tapped(KEY_ZERO+i)) world.book.rescue_plan(i);
             if(net.mode!=Session::Offline) update({});
         } else if(market) {
             if(!viewed && !world.council.paused(net.present))
-                for(int i=1;i<=6;++i) if(IsKeyPressed(KEY_ZERO+i)) world.book.expand(i);
+                for(int i=1;i<=6;++i) if(tapped(KEY_ZERO+i)) world.book.expand(i);
             if(net.mode!=Session::Offline) update({});
         } else if(chart) {
-            if(IsKeyPressed(KEY_LEFT)) batch=next_record(world.book,batch,-1);
-            if(IsKeyPressed(KEY_RIGHT)) batch=next_record(world.book,batch,1);
+            if(tapped(KEY_LEFT)) batch=next_record(world.book,batch,-1);
+            if(tapped(KEY_RIGHT)) batch=next_record(world.book,batch,1);
             if(!viewed && batch && batch==returned_on(world.book,world.book.day)) {
-                if(IsKeyPressed(KEY_I)) world.book.inquire(Inquiry::Investigate);
-                if(IsKeyPressed(KEY_V)) world.book.inquire(Inquiry::Repay);
-                if(IsKeyPressed(KEY_Z)) world.book.inquire(Inquiry::Conceal);
-                if(IsKeyPressed(KEY_X)) world.book.inquire(Inquiry::Accuse);
-                if(IsKeyPressed(KEY_T)) world.book.inquire(Inquiry::Negotiate);
+                if(tapped(KEY_I)) world.book.inquire(Inquiry::Investigate);
+                if(tapped(KEY_V)) world.book.inquire(Inquiry::Repay);
+                if(tapped(KEY_Z)) world.book.inquire(Inquiry::Conceal);
+                if(tapped(KEY_X)) world.book.inquire(Inquiry::Accuse);
+                if(tapped(KEY_T)) world.book.inquire(Inquiry::Negotiate);
             }
             if(net.mode!=Session::Offline) update({});
         } else if(!menu && ledger && !smoke) {
             auto& book=world.book;
             Controls plan{};
             if(!history&&(!book.worked||book.final_vote())) {
-                for(int i=0;i<3;i++) if(IsKeyPressed(KEY_ONE+i)) plan.ballot=i;
-                if(net.mode!=Session::Offline && IsKeyPressed(KEY_SPACE))
+                for(int i=0;i<3;i++) if(tapped(KEY_ONE+i)) plan.ballot=i;
+                if(net.mode!=Session::Offline && tapped(KEY_SPACE))
                     plan.ready=!(world.council.ready&myBit);
             }
             if(!history&&!book.worked) for(int i=0;i<4;i++) {
-                if(IsKeyPressed(KEY_F1+i)&&controller(i,net.present)==viewed) {
+                if(tapped(KEY_F1+i)&&controller(i,net.present)==viewed) {
                     plan.duty=i;
                     plan.day=book.day;
                 }
             }
             update(plan);
-            if(IsKeyPressed(KEY_TAB)) { history=!history; page=(book.day-1)/7; }
+            if(tapped(KEY_TAB)) { history=!history; page=(book.day-1)/7; }
             if(history){
-                if(IsKeyPressed(KEY_LEFT)) page=std::max(0,page-1);
-                if(IsKeyPressed(KEY_RIGHT)) page=std::min((book.day-1)/7,page+1);
+                if(tapped(KEY_LEFT)) page=std::max(0,page-1);
+                if(tapped(KEY_RIGHT)) page=std::min((book.day-1)/7,page+1);
             } else if(viewed==0 && !world.council.paused(net.present)) {
-                if(IsKeyPressed(KEY_L)) book.transfer();
-                if((book.failure||(book.day==14&&!book.expanded()&&!book.worked)) && IsKeyPressed(KEY_R)) {
+                if(tapped(KEY_L)) book.transfer();
+                if((book.failure||(book.day==14&&!book.expanded()&&!book.worked)) && tapped(KEY_R)) {
                     if(!retry_week(world,data)) {
                         net.notice="找不到匹配的周起点，请检查备份";
                         menu=true;ledger=false;EnableCursor();continue;
@@ -505,36 +510,38 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
                     yaw=0; pitch=.39f; buyer=0;
                     continue;
                 }
-                if(book.final_vote()&&IsKeyPressed(KEY_ENTER)&&world.council.approved(net.present)&&
+                if(book.final_vote()&&tapped(KEY_ENTER)&&world.council.approved(net.present)&&
                    (book.routes()&(1u<<book.assignedBuyer))) {
                     if(world.elect()) ledger=false;
-                } else if(plan.duty<0 && IsKeyPressed(KEY_ENTER) &&
+                } else if(plan.duty<0 && tapped(KEY_ENTER) &&
                    world.council.approved(net.present) && book.work()) {
                     book.ship(book.assignedBuyer);
                     book.settle();
                     if(book.final_vote()) world.council={};
                     writeError=!store_book(data,book);
                     if(!writeError) { resumed=book; available=true; }
+                    log<<"settled day="<<book.day<<" cash="<<book.cash<<" wall="<<book.wall
+                       <<" saved="<<!writeError<<std::endl;
                 }
-                if(writeError && IsKeyPressed(KEY_S)) {
+                if(writeError && tapped(KEY_S)) {
                     writeError=!store_book(data,book);
                     if(!writeError) { resumed=book; available=true; }
                 }
-                if(!writeError && IsKeyPressed(KEY_N)) world.tomorrow();
+                if(!writeError && tapped(KEY_N)) world.tomorrow();
             }
             buyer=book.assignedBuyer;
         } else if(!menu && !smoke) {
             if(world.job.phase && viewed==0) {
-                for(int i=1;i<=3;i++) if(IsKeyPressed(KEY_ZERO+i)) world.decision(i);
+                for(int i=1;i<=3;i++) if(tapped(KEY_ZERO+i)) world.decision(i);
             }
-            if(net.mode==Session::Offline) for(int i=1;i<4;i++) if(IsKeyPressed(KEY_F1+i)) {
+            if(net.mode==Session::Offline) for(int i=1;i<4;i++) if(tapped(KEY_F1+i)) {
                 world.possess(i);
                 yaw=world.crew[0].heading;
             }
             auto d=testing?Vector2{}:GetMouseDelta();
             yaw+=d.x*.00003f*prefs.sensitivity;
             pitch=std::clamp(pitch+d.y*.000028f*prefs.sensitivity,-.3f,1.13f);
-            if(world.job.ended && viewed==0 && IsKeyPressed(KEY_R)) {
+            if(world.job.ended && viewed==0 && tapped(KEY_R)) {
                 if(world.job.campaign) {world.file_result();ledger=true;continue;}
                 world=Voyage{};
                 yaw=0; pitch=.39f;
@@ -543,8 +550,8 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
             const auto& k=prefs.keys;
             if(perf&&perf->scene==2) update({1,.72f,yaw});
             else update({float(IsKeyDown(k[Ahead])-IsKeyDown(k[Back])),float(IsKeyDown(k[Right])-IsKeyDown(k[Left])),
-                yaw,IsKeyPressed(k[Use]),IsKeyDown(k[Sprint]),IsKeyPressed(k[Drop]),
-                IsKeyPressed(k[Mark]),IsKeyPressed(k[Other]),IsKeyPressed(KEY_R)});
+                yaw,tapped(k[Use]),IsKeyDown(k[Sprint]),tapped(k[Drop]),
+                tapped(k[Mark]),tapped(k[Other]),tapped(KEY_R)});
             if (me.driving!=previousHelm) yaw=me.driving?world.course:me.heading;
             else if (me.driving) yaw+=world.course-lastCourse;
             previousHelm=me.driving; lastCourse=world.course;

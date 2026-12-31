@@ -1,5 +1,6 @@
 #include "portable.hpp"
 #include <windows.h>
+#include <imm.h>
 
 namespace ek {
 fs::path init_storage(bool testing) {
@@ -16,5 +17,16 @@ fs::path init_storage(bool testing) {
 }
 std::string chinese_font() {
     return "Content/Fonts/SourceHanSansCN-Regular.otf";
+}
+bool game_input(void* window) {
+    // Movement, shortcuts and the ASCII-only invite field use direct input.
+    // Restrict this change to the HWND owned by this process.
+    auto hwnd=static_cast<HWND>(window);
+    if(!hwnd||GetWindowThreadProcessId(hwnd,nullptr)!=GetCurrentThreadId()) return false;
+    ImmAssociateContextEx(hwnd,nullptr,0);
+    auto context=ImmGetContext(hwnd);
+    if(!context)return true;
+    ImmReleaseContext(hwnd,context);
+    return false;
 }
 }

@@ -29,6 +29,8 @@ struct Options {
     void draw(Font ui) const;
 };
 extern Preferences prefs;
+void sample_keys();
+bool tapped(int code);
 void begin_ui();
 int preferences_test(bool read);
 }
