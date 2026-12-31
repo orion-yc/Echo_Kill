@@ -21,6 +21,7 @@ public:
     bool open(int port, bool loopback=false);
     bool join(const std::string& ip,int port);
     bool relay(const std::string& address,int port,std::string invite={});
+    bool awaiting_relay() const;
     void leave();
     void poll(Voyage& world);
     void step(Voyage& world,Controls local,float dt);
@@ -28,5 +29,6 @@ public:
 };
 
 int room_test(const std::string& role,int port);
+int relay_recovery_test(int port);
 int fleet_test(int count,int index,int port);
 }

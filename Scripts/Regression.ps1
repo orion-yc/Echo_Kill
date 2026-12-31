@@ -20,6 +20,7 @@ Check-Run Test
 Check-Run TestAudio
 Check-Run TestUI
 Check-Run TestRoom
+Check-Run TestRelayRecovery
 Check-Run TestRoom @{Relay=$true}
 Check-Run TestFleet
 if($Campaigns) {

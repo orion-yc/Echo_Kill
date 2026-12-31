@@ -443,6 +443,9 @@ struct Session::Transport {
     Link waiting;
     bool greeting=false;
     bool registered=false;
+    bool offered=false;
+    Clock::time_point retryAt{};
+    int retryMs=500;
     struct Applicant {
         SOCKET s=INVALID_SOCKET;
         unsigned hello[5]{};
@@ -535,6 +538,9 @@ bool Session::queued_use(int slot) const {
     const auto& queue=wire->links.at(slot).pending;
     return std::any_of(queue.begin(),queue.end(),[](const Controls& c){return c.use;});
 }
+bool Session::awaiting_relay() const {
+    return mode==Host&&wire&&wire->offered&&!wire->registered&&present!=15;
+}
 
 void Session::poll(Voyage& world) {
     if(mode==Offline) return;
@@ -542,9 +548,19 @@ void Session::poll(Voyage& world) {
     if(wire->broker.sin_port!=0) {
         bool host=mode==Host;
         auto& pending=host?wire->waiting:wire->links[0];
-        if(host && pending.s==INVALID_SOCKET && present!=15) {
+        // The spare listener is a separate connection from each joined peer.
+        // Losing it must never tear down those pairs or the host's world.
+        auto retry=[&]{
+            pending.attach(INVALID_SOCKET);
+            wire->registered=false;
+            wire->retryAt=Clock::now()+std::chrono::milliseconds(wire->retryMs);
+            wire->retryMs=std::min(8000,wire->retryMs*2);
+            notice="中继暂不可用，正在恢复房间";
+        };
+        if(host && pending.s==INVALID_SOCKET && present!=15 && Clock::now()>=wire->retryAt) {
             pending.attach(dial(wire->broker));
             wire->greeting=true; wire->registered=false;
+            if(pending.s==INVALID_SOCKET)retry();
         }
         if(pending.s!=INVALID_SOCKET && (host||seat<0) && (host||!wire->registered)) {
             if(wire->greeting && pending.tx.empty()) {
@@ -554,26 +570,38 @@ void Session::poll(Voyage& world) {
             }
             bool failed=false;
             if(!pending.tx.empty()) {
-                fd_set writable;
+                fd_set writable,errors;
                 FD_ZERO(&writable); FD_SET(pending.s,&writable);
+                FD_ZERO(&errors); FD_SET(pending.s,&errors);
                 timeval instant{};
-                if(select(0,nullptr,&writable,nullptr,&instant)>0) failed=!pending.flush();
+                int result=select(0,nullptr,&writable,&errors,&instant);
+                if(result<0||FD_ISSET(pending.s,&errors))failed=true;
+                else if(result>0&&FD_ISSET(pending.s,&writable))failed=!pending.flush();
             }
             char answer=0;
             if(!failed && pending.tx.empty()) {
                 int n=recv(pending.s,&answer,1,0);
                 failed=n==0||(n<0&&WSAGetLastError()!=WSAEWOULDBLOCK);
             }
-            if(answer=='W'&&host) {wire->registered=true;notice="中继已就绪";}
+            if(answer=='W'&&host) {
+                if(!wire->registered)notice="中继已就绪";
+                wire->registered=wire->offered=true;
+                pending.last=Clock::now();
+                wire->retryMs=500;
+            }
             if(answer=='K') {
                 wire->registered=true;
                 if(host) {incoming=pending.s;pending.s=INVALID_SOCKET;}
                 else pending.last=Clock::now();
             }
-            if(failed||answer=='N'||answer=='F'||(!wire->registered&&Clock::now()-pending.last>std::chrono::seconds(6))) {
-                leave();
-                notice=answer=='F'?"房间已满":answer=='N'?"房间码无效":"中继连接中断";
-                return;
+            const auto timeout=std::chrono::seconds(wire->registered?15:6);
+            if(failed||answer=='N'||answer=='F'||(pending.s!=INVALID_SOCKET&&Clock::now()-pending.last>timeout)) {
+                if(host&&wire->offered)retry();
+                else{
+                    leave();
+                    notice=answer=='F'?"房间已满":answer=='N'?"房间码无效":"中继连接中断";
+                    return;
+                }
             }
             if(!host && !wire->registered) return;
         }

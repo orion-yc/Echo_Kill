@@ -89,6 +89,12 @@ int relay_service(int port,bool loopbackOnce,int campaignWeek) {
                 else if(WSAGetLastError()!=WSAEWOULDBLOCK) {end();continue;}
             }
             const auto idle=GetTickCount64()-c.since;
+            // An idle room still needs to detect a silently broken return path.
+            // Heartbeats are confined to the waiting slot, never a game stream.
+            if(c.waiting&&c.out.empty()&&idle>4000){
+                c.out="W";
+                c.since=GetTickCount64();
+            }
             if(!c.waiting && idle>(c.pair<0?6000:20000)) {end();continue;}
             char buffer[16384];
             int n=recv(c.sock,buffer,sizeof buffer,0);

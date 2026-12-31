@@ -183,9 +183,14 @@ bool capture(const fs::path& dir,const char* name="view.png") {
     return varied > 200 && bytes > 0 && file.good();
 }
 
-int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance* perf=nullptr,bool retryTest=false) {
-    bool testing=smoke||interfaceTest||passage||perf||retryTest;
+int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance* perf=nullptr,
+        bool retryTest=false,int refusedPort=0) {
+    bool testing=smoke||interfaceTest||passage||perf||retryTest||refusedPort;
     auto data = perf?perf->dir:passage?passage->data:init_storage(testing);
+    if(refusedPort){
+        data/="RefusalUI";
+        fs::create_directories(data);
+    }
     if(interfaceTest) {
         data/="Interface";
         fs::create_directories(data);
@@ -259,13 +264,14 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
     bool previousHelm=false;
     float lastCourse=0;
     std::string ip,broker;
-    const int relayPort=passage?passage->port:27078;
-    if(!smoke) {
+    const int relayPort=refusedPort?refusedPort:passage?passage->port:27078;
+    if(refusedPort)broker="127.0.0.1";
+    else if(!smoke) {
         std::ifstream address(data/"relay.txt");
         address >> broker;
     }
     bool entering=false;
-    std::string lastRoom;
+    std::string lastRoom,requestedRoom;
     bool menu=!perf;
     bool playing=false;
     bool ledger=false;
@@ -369,6 +375,8 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
         KEY_ENTER,KEY_B,KEY_THREE,KEY_B,KEY_R,KEY_F,KEY_B,KEY_B,KEY_ENTER,KEY_M,KEY_ESCAPE,KEY_N,KEY_TAB,KEY_ENTER,KEY_ESCAPE,
         KEY_TAB,KEY_B,KEY_ESCAPE,KEY_F9,KEY_TAB,0};
     const int saveSequence[]={0,KEY_C,KEY_THREE,KEY_ENTER,0,KEY_E,KEY_ESCAPE,KEY_F8,KEY_C,0};
+    const int refusal[]={0,KEY_ENTER,KEY_B,KEY_THREE,KEY_B,KEY_ESCAPE,KEY_G,0,KEY_J,
+        KEY_ENTER,0,KEY_ENTER,KEY_B,KEY_ENTER,0};
     int step=0,prior=0;
     float endingStarted=-1;
     int endingSeen=0;
@@ -376,7 +384,24 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
         // Transitions which skip EndDrawing must still consume the last key edge.
         if(poll) PollInputEvents();
         poll=true;
-        if(interfaceTest||retryTest){
+        if(refusedPort){
+            if(prior)PlayAutomationEvent({0,1,{prior}});
+            prior=0;
+            if(step>=int(std::size(refusal)*2))break;
+            bool waiting=step==16||step==22;
+            if(waiting&&net.mode!=Session::Offline){
+                if(GetTime()>20)return 148;
+            }else{
+                if(waiting){
+                    if(!menu||!playing||world.book.assignedBuyer!=2||world.book.worked||
+                       net.notice.empty()||!lastRoom.empty())return 149;
+                    log<<(step==16?"relay":"join")<<" refused; unsaved buyer=2 kept"<<std::endl;
+                }
+                if(!(step%2))prior=refusal[step/2];
+                if(prior)PlayAutomationEvent({0,2,{prior}});
+                ++step;
+            }
+        }else if(interfaceTest||retryTest){
             if(prior) PlayAutomationEvent({0,1,{prior}});
             if(step>=int((retryTest?std::size(saveSequence):std::size(sequence))*2)) break;
             prior=step%2?0:(retryTest?saveSequence:sequence)[step/2];
@@ -387,8 +412,18 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
         }
         float t=float(GetTime());
         bool online=net.mode!=Session::Offline;
+        const bool joinedRemote=net.mode==Session::Client&&net.seat>0;
         net.poll(world);
-        if(online&&net.mode==Session::Offline)journal.leave(GetTime(),world,true);
+        if(!joinedRemote&&net.mode==Session::Client&&net.seat>0){
+            writeError=false;
+            if(!requestedRoom.empty()){
+                lastRoom=requestedRoom;
+                requestedRoom.clear();
+                journal.reset();
+            }
+        }
+        if(net.mode==Session::Offline)requestedRoom.clear();
+        if(joinedRemote&&net.mode==Session::Offline)journal.leave(GetTime(),world,true);
         else journal.sample(GetTime(),world,net,playing,menu);
         if(perf) perf->arrange(world,net,yaw);
         if(passage) {
@@ -398,8 +433,15 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
         }
         sample_keys();
         if(online && net.mode==Session::Offline) {
-            writeError=false;
-            world={}; menu=true; playing=ledger=history=chart=market=routes=false;if(!testing) EnableCursor();
+            // A refused invitation or failed initial registration never
+            // replaced the local world. Only discard an actual peer replica.
+            if(joinedRemote){
+                writeError=false;
+                world={};
+                playing=ledger=history=chart=market=routes=false;
+            }
+            menu=true;
+            if(!testing)EnableCursor();
         }
         if(net.mode==Session::Client && net.seat>=0 && viewed==0) {
             menu=false; if(!testing) DisableCursor();
@@ -487,8 +529,8 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
                 if(ip.starts_with("R")){
                     if(broker.empty()) net.notice="未设置中继地址";
                     else net.relay(broker,relayPort,ip);
-                } else net.join(ip.empty()?"127.0.0.1":ip,passage?passage->port:27077);
-                if(net.mode==Session::Client) {writeError=false;journal.reset();lastRoom=ip.empty()?"127.0.0.1":ip;}
+                } else net.join(ip.empty()?"127.0.0.1":ip,refusedPort?refusedPort:passage?passage->port:27077);
+                if(net.mode==Session::Client)requestedRoom=ip.empty()?"127.0.0.1":ip;
                 continue;
             }
         } else if(menu && !pending && (tapped(KEY_ENTER)||(smoke && frame==4))) {
@@ -726,7 +768,8 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
                 label("每天扣租 7 币，账本能预估夜末余款。",55,258,16,amber);
             }
             if(net.mode!=Session::Offline) team_status(ui,world,net.present,viewed);
-            if(net.mode==Session::Host) label(TextFormat("房间码  %s",net.code.c_str()),955,163,18,amber);
+            if(net.mode==Session::Host)label(net.awaiting_relay()?"中继中断，正在恢复房间":
+                TextFormat("房间码  %s",net.code.c_str()),933,163,17,amber);
             if(net.mode==Session::Offline&&!world.job.live)
                 label("F2 - F4  接管伙伴",956,53,17,amber);
             if(!world.job.live&&!world.job.ended&&!world.book.worked&&!world.book.rescued){
@@ -857,6 +900,12 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
             break;
         }
         if (smoke && ++frame>=8+int(shots.size())) break;
+    }
+    if(refusedPort){
+        Ledger disk;
+        if(writeError||!world.book.settled||world.book.cash!=16||world.book.parts!=3||
+           !restore_book(data,disk)||disk.receipts!=world.book.receipts||disk.ordered!=2)return 150;
+        log<<"resumed and sold to buyer 2, day=1 cash=16 parts=3 PASS"<<std::endl;
     }
     if(passage&&passage->week==3&&!passage->index){
         Ledger saved;
@@ -1079,10 +1128,16 @@ int main(int argc,char** argv) {
         }
         if(argc==2&&std::string(argv[1])=="--interface-test") return ek::run(false,true);
         if(argc==2&&std::string(argv[1])=="--save-ui-test") return ek::run(false,false,nullptr,nullptr,true);
+        if(argc==3&&std::string(argv[1])=="--refusal-ui-test"){
+            int port=std::stoi(argv[2]);
+            if(port<1024||port>65535)return 151;
+            return ek::run(false,false,nullptr,nullptr,false,port);
+        }
         if(argc==2&&std::string(argv[1])=="--settings-write") return ek::preferences_test(false);
         if(argc==2&&std::string(argv[1])=="--settings-read") return ek::preferences_test(true);
         if(argc==2&&std::string(argv[1])=="--audio-test") return ek::acoustics_test();
         if(argc==3&&std::string(argv[1])=="--relay-test") return ek::relay_service(std::stoi(argv[2]),true);
+        if(argc==3&&std::string(argv[1])=="--relay-recovery-test")return ek::relay_recovery_test(std::stoi(argv[2]));
         if(argc==4&&std::string(argv[1])=="--relay-passage")
             return ek::relay_service(std::stoi(argv[2]),true,std::stoi(argv[3]));
         if(argc==2&&std::string(argv[1])=="--relay") return ek::relay_service(27078,false);

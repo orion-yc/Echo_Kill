@@ -63,6 +63,14 @@ if($SourceCheck){
     }
 }
 $test="$stage/UserData/Test"
+if($log.Contains('BEGIN TestRelayRecovery')){
+    if(!$log.Contains('PASS TestRelayRecovery') -or !$log.Contains('resumed and sold to buyer 2')){
+        throw 'Missing relay recovery or refusal evidence'
+    }
+    foreach($name in 'relay-before.log','relay-after.log','relay-recovery.log','RefusalUI/boot.log','RefusalUI/campaign.ek'){
+        Evidence "Test/$name" "$test/$name"
+    }
+}
 if($log.Contains('early delivery: withdrawal, rescue, unanimous 4/4')){
     foreach($name in 'rush-vote.png','rush-early.png'){
         Evidence "Test/$name" "$test/$name"
