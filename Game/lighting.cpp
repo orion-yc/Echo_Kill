@@ -253,6 +253,7 @@ void Painter::detail(int quality) {
     ocean.materials[0].shader=sea;
 }
 void Painter::release(){
+    structure.release();district.release();actors.release();
     for(auto texture:steel) UnloadTexture(texture);
     UnloadShader(depth); UnloadRenderTexture(shadow);
     UnloadModel(ocean); UnloadShader(sky);

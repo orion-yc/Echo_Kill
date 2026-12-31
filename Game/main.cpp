@@ -7,6 +7,7 @@
 #include "acoustics.hpp"
 #include "settings.hpp"
 #include "passage.hpp"
+#include "performance.hpp"
 #include "raylib.h"
 #include "raymath.h"
 #include "rlgl.h"
@@ -138,9 +139,9 @@ bool capture(const fs::path& dir,const char* name="view.png") {
     return varied > 200 && bytes > 0 && file.good();
 }
 
-int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr) {
-    bool testing=smoke||interfaceTest||passage;
-    auto data = passage?passage->data:init_storage(testing);
+int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance* perf=nullptr) {
+    bool testing=smoke||interfaceTest||passage||perf;
+    auto data = perf?perf->dir:passage?passage->data:init_storage(testing);
     if(interfaceTest) {
         data/="Interface";
         fs::create_directories(data);
@@ -151,6 +152,7 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr) {
     SetTraceLogLevel(LOG_WARNING);
     if(!testing) prefs.load(data);
     if(passage) { prefs.quality=0;prefs.fps=0; }
+    if(perf){ prefs.window=2;prefs.fps=0;prefs.tips=false; }
     Options options;
     SetConfigFlags(testing ? FLAG_WINDOW_HIDDEN : 0);
     InitWindow(1280,720,"Echo_Kill");
@@ -163,7 +165,10 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr) {
     Painter painter;
     painter.init(prefs.quality);
     Soundscape audio;
-    if(!testing) log<<"audio="<<audio.start()<<std::endl;
+    if(!testing||perf) {
+        log<<"audio="<<audio.start()<<std::endl;
+        if(perf) SetMasterVolume(0);
+    }
     for(auto program:{painter.surfaces,painter.sea,painter.sky,painter.depth})
         if(program.id==rlGetShaderIdDefault()||!IsShaderValid(program)) return 4;
     Voyage world;
@@ -180,6 +185,7 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr) {
     int batch=0;
     int page=0;
     Session net;
+    if(perf&&!perf->open(net)) return 113;
     if(fallback) net.notice="主档不可读，已找到最近有效备份";
     int viewed=0;
     bool previousHelm=false;
@@ -191,7 +197,7 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr) {
     }
     bool entering=false;
     std::string lastRoom;
-    bool menu=true;
+    bool menu=!perf;
     bool playing=false;
     bool ledger=false;
     int buyer=0;
@@ -305,6 +311,7 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr) {
         float t=float(GetTime());
         bool online=net.mode!=Session::Offline;
         net.poll(world);
+        if(perf) perf->arrange(world,net,yaw);
         if(passage) {
             int result=passage->input(world,net,menu,entering,ledger,market,routes);
             if(result<0) return 106;
@@ -527,7 +534,8 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr) {
                 continue;
             }
             const auto& k=prefs.keys;
-            update({float(IsKeyDown(k[Ahead])-IsKeyDown(k[Back])),float(IsKeyDown(k[Right])-IsKeyDown(k[Left])),
+            if(perf&&perf->scene==2) update({1,.72f,yaw});
+            else update({float(IsKeyDown(k[Ahead])-IsKeyDown(k[Back])),float(IsKeyDown(k[Right])-IsKeyDown(k[Left])),
                 yaw,IsKeyPressed(k[Use]),IsKeyDown(k[Sprint]),IsKeyPressed(k[Drop]),
                 IsKeyPressed(k[Mark]),IsKeyPressed(k[Other]),IsKeyPressed(KEY_R)});
             if (me.driving!=previousHelm) yaw=me.driving?world.course:me.heading;
@@ -544,7 +552,7 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr) {
             if(world.book.route==2) cam={{-24+sinf(t*.18f)*4,13,29},{4,5,-6},{0,1,0},48,CAMERA_PERSPECTIVE};
             if(world.book.route==3) cam={{-10,3.6f,-16},{-3,1,-12},{0,1,0},48,CAMERA_PERSPECTIVE};
         }
-        if(!testing) audio.listen(world,viewed,yaw,prefs.sound,menu||world.council.paused(net.present));
+        if(!testing||perf) audio.listen(world,viewed,yaw,prefs.sound,menu||world.council.paused(net.present));
         if(!menu&&!ledger&&!chart&&!world.book.route&&!world.council.paused(net.present)){
             float amount=me.driving?.09f*world.rainfall()+.005f*fabsf(world.speed):me.walking?.037f:0;
             cam.target.y+=amount*prefs.shake*.01f*sinf(t*(me.driving?3.5f:me.running?14.f:9.4f));
@@ -710,6 +718,14 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr) {
         EndMode2D();
         EndDrawing();
         poll=false;
+        if(perf&&perf->finish_frame()){
+            BeginDrawing();
+            painter.draw(world,cam,t,15);
+            captured=capture(data,"scene.png");
+            EndDrawing();
+            if(!captured)return 114;
+            break;
+        }
         if (smoke && ++frame>=8+int(shots.size())) break;
     }
     if(interfaceTest) {
@@ -795,6 +811,11 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr) {
 }
 int main(int argc,char** argv) {
     try {
+        if(argc==4&&std::string(argv[1])=="--performance"){
+            ek::Performance perf(std::stoi(argv[2]),std::stoi(argv[3]));
+            return ek::run(false,false,nullptr,&perf);
+        }
+        if(argc==3&&std::string(argv[1])=="--performance-peer") return ek::performance_client(std::stoi(argv[2]));
         if(argc==6&&std::string(argv[1])=="--passage"){
             ek::Passage run(std::stoi(argv[2]),std::stoi(argv[3]),std::stoi(argv[4]),std::stoi(argv[5]));
             return ek::run(false,false,&run);

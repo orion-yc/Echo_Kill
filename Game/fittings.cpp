@@ -44,7 +44,7 @@ void window(Vector3 at,float w,float h,bool glow) {
 }
 }
 
-void skyline(float t,bool lit) {
+void skyline(float t,bool lit,bool moving) {
     for(int i=0;i<58;i++) {
         float a=i*2*PI/58;
         float radius=76+13*sinf(i*13.3f);
@@ -53,6 +53,15 @@ void skyline(float t,bool lit) {
         h=1.8f+fabsf(h);
         rlPushMatrix();
         rlTranslatef(x,0,z);rlRotatef(90-a*RAD2DEG,0,1,0);
+        if(moving){
+            if(i%5==0) for(int k=0;k<3;k++) {
+                float azimuth=t*.43f+k*2*PI/3;
+                strut({2,h+17,.7f},{2+7.5f*cosf(azimuth),h+17+7.5f*sinf(azimuth),.75f},.147f,iron);
+            }
+            if(i%3==1) strut({-4,h+7,0},{-4,h+2+sinf(t*.25f+i),0},.05f,iron);
+            rlPopMatrix();
+            continue;
+        }
         DrawCube({0,.07f,0},11,1.84f,8,iron);
         DrawCube({0,h*.5f+.7f,0},8,h,5,i%2?verdigris:primed);
         DrawCube({0,h+.85f,0},8.4f,.28f,5.3f,iron);
@@ -64,10 +73,6 @@ void skyline(float t,bool lit) {
         }
         if(i%5==0) {
             strut({2,h,1},{2,h+17,1},.28f,zinc);
-            for(int k=0;k<3;k++) {
-                float azimuth=t*.43f+k*2*PI/3;
-                strut({2,h+17,.7f},{2+7.5f*cosf(azimuth),h+17+7.5f*sinf(azimuth),.75f},.147f,iron);
-            }
         }
         if(lit||i%4==1) for(int j=-2;j<=2;++j)
             DrawCube({j*1.35f,h-.1f,-2.54f},.98f,.52f,.09f,warm);
@@ -77,13 +82,12 @@ void skyline(float t,bool lit) {
             strut({0,h,0},{0,h+8,0},.27f,iron);
             DrawCube({0,h+7,0},13,.38f,.32f,ochre);
             strut({0,h+9,0},{5,h+7,0},.07f,iron);
-            strut({-4,h+7,0},{-4,h+2+sinf(t*.25f+i),0},.05f,iron);
         } else if(i%2) lattice({0,h,0},h+4,.65f);
         rlPopMatrix();
     }
 }
 
-void fittings(const Voyage& w,float t) {
+void fittings(const Voyage& w) {
     const bool expanded=w.book.warehouse==2;
     for(int j=0;j<3;++j){
         float y=1.2f+4*j;
@@ -234,6 +238,8 @@ void fittings(const Voyage& w,float t) {
         cable({x,3.56f,-29.96f},{x,4.75f,-35},.29f);
         DrawCube({x,3.42f,-30},.18f,.29f,.18f,warm);
     }
+}
+void buoys(float t) {
     // Small light buoys outside the playable hull envelope.
     for(int i=0;i<10;i++){
         float x=i%2?27.f:-27.f, z=-8-i*3;

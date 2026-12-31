@@ -60,7 +60,18 @@ void rack(Vector3 p,int cols) {
 }
 }
 
-void industry(const Voyage& g,float t){
+void instruments(const Voyage& g,float t){
+    for(float sign:{-1.f,1.f}){
+        rlPushMatrix();
+        rlTranslatef(sign*3,1.2f,3.51f);rlRotatef(90*sign,0,1,0);
+        wheel({-.84f,1.45f,-.16f},.23f,1.8f+.3f*sinf(g.grid.press*2),true);
+        wheel({.84f,1.45f,-.16f},.23f,.84f+.23f*sinf(t*1.7f),true);
+        rlPopMatrix();
+    }
+    for(float x:{8.2f,8.9f}) wheel({x,10.68f,1.97f},.24f,t*.01f,true);
+    wheel({13.68f,6.94f,3.53f},.18f,g.grid.press,false);
+}
+void industry(const Voyage& g){
     for(float sign:{-1.f,1.f}) {
         rlPushMatrix();
         rlTranslatef(sign*3,1.2f,3.51f);rlRotatef(90*sign,0,1,0);
@@ -68,8 +79,6 @@ void industry(const Voyage& g,float t){
             DrawCube({-.93f,.53f+.066f*i,-.09f},.59f,.036f,.12f,tar);
             DrawCube({.93f,.53f+.066f*i,-.09f},.59f,.036f,.12f,tar);
         }
-        wheel({-.84f,1.45f,-.16f},.23f,1.8f+.3f*sinf(g.grid.press*2),true);
-        wheel({.84f,1.45f,-.16f},.23f,.84f+.23f*sinf(t*1.7f),true);
         for(float x:{-1.34f,1.34f})
             bend({x,.12f,-.081f},{x,2.54f,-.081f},{x,2.54f,1.1f},.067f,chrome);
         for(int i=0;i<6;i++){
@@ -92,7 +101,6 @@ void industry(const Voyage& g,float t){
     for(float x:{8.2f,8.9f}) {
         bend({x,10.5f,2.53f},{x,11.93f,2.53f},{x,11.93f,8.82f},.16f,green);
         for(int i=0;i<6;i++) DrawCube({x,11.96f,2.56f+i*1.16f},.39f,.44f,.06f,tar);
-        wheel({x,10.68f,1.97f},.24f,t*.01f,true);
     }
     for(int i=0;i<4;i++){
         float px=12.1f+i*.98f;
@@ -120,7 +128,6 @@ void industry(const Voyage& g,float t){
         }
     }
     wheel({2.1f,1.83f,5.93f},.17f,1.3f,true);
-    wheel({13.68f,6.94f,3.53f},.18f,g.grid.press,false);
     for(int i=0;i<4;i++){
         float x=16.1f+1.91f*i;
         DrawCube({x,1.98f,-34.57f},1.84f,1.39f,.16f,green);

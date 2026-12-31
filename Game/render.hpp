@@ -1,13 +1,23 @@
 #pragma once
 #include "voyage.hpp"
+#include "rlgl.h"
 #include <filesystem>
 
 namespace ek {
+struct GeometryCache {
+    rlRenderBatch batch{};
+    int count=0,variant=-1;
+    void begin();
+    void end(int key);
+    void draw(Shader program) const;
+    void release();
+};
 struct Painter {
     Shader surfaces{}, sea{}, depth{}, sky{};
     Model ocean{};
     RenderTexture2D shadow{};
     Texture2D steel[3]{};
+    mutable GeometryCache structure,district,actors;
     void init(int quality=1);
     void detail(int quality);
     void release();
@@ -16,9 +26,12 @@ struct Painter {
 void weather_fx(const Voyage& g,const Camera3D& camera,float t);
 void weather_hud(Font font,const Voyage& g);
 void indicators(const Voyage& g,float t);
-void fittings(const Voyage& w,float t);
-void industry(const Voyage& w,float t);
-void skyline(float t,bool lit);
+void fittings(const Voyage& w);
+void buoys(float t);
+void industry(const Voyage& w);
+void instruments(const Voyage& w,float t);
+void skyline(float t,bool lit,bool moving);
+void dock_base();
 void worker(Vector3 pos,float yaw,float walk,int seat,bool carrying,int gesture=0,float phase=0,bool driving=false);
 void boat_model(Vector3 pos,float heading,float time);
 void cargo(Vector3 center);

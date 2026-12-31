@@ -3,12 +3,40 @@
 #include "rlgl.h"
 #include "trace.hpp"
 #include <cmath>
+#include <stdexcept>
 
 namespace ek {
+// The first pass both renders and uploads a single triangle batch. Subsequent
+// passes reuse its vertex array with the new camera and material uniforms.
+void GeometryCache::begin() {
+    rlSetRenderBatchActive(&batch);
+}
+void GeometryCache::end(int key) {
+    count=batch.draws[0].vertexCount;
+    bool valid=batch.drawCounter==1&&batch.draws[0].mode==RL_TRIANGLES&&
+        count>0&&count%3==0&&count<batch.vertexBuffer->elementCount*4;
+    rlSetRenderBatchActive(nullptr);
+    if(!valid) throw std::runtime_error("unexpected mesh layout");
+    variant=key;
+}
+void GeometryCache::draw(Shader program) const {
+    rlDrawRenderBatchActive();
+    rlEnableShader(program.id);
+    rlSetUniformMatrix(program.locs[SHADER_LOC_MATRIX_MVP],
+        MatrixMultiply(rlGetMatrixModelview(),rlGetMatrixProjection()));
+    if(!rlEnableVertexArray(batch.vertexBuffer->vaoId)) throw std::runtime_error("vertex array");
+    rlDrawVertexArray(0,count);
+    rlDisableVertexArray();
+    rlDisableShader();
+}
+void GeometryCache::release(){
+    if(batch.vertexBuffer) rlUnloadRenderBatch(batch);
+    *this={};
+}
 static void geometry(const Voyage& g,Camera3D cam,float t,int mask) {
     indicators(g,t);
-    fittings(g,t);
-    industry(g,t);
+    buoys(t);
+    instruments(g,t);
     const int ending=g.book.stage==3?g.book.route:0;
     if(ending==2) {
         DrawCube({5,-.28f,2},34,1.3f,14,{40,54,61,255});
@@ -65,13 +93,32 @@ static void geometry(const Voyage& g,Camera3D cam,float t,int mask) {
     }
 }
 void Painter::draw(const Voyage& g,Camera3D cam,float t,int mask) const {
+    // rlLoadRenderBatch binds the current shader's attribute indices. The depth
+    // shader only consumes position; create all arrays under the full layout.
+    if(!structure.batch.vertexBuffer){
+        BeginShaderMode(surfaces);
+        structure.batch=rlLoadRenderBatch(1,196608);
+        actors.batch=rlLoadRenderBatch(1,98304);
+        district.batch=rlLoadRenderBatch(1,131072);
+        EndShaderMode();
+    }
     Camera3D sun{{-40,59,-50},{5,2,-16},{0,1,0},76,CAMERA_ORTHOGRAPHIC};
     BeginTextureMode(shadow);
     ClearBackground(WHITE);
     BeginMode3D(sun);
     Matrix vp=MatrixMultiply(rlGetMatrixModelview(),rlGetMatrixProjection());
     BeginShaderMode(depth);
-    geometry(g,sun,t,mask);
+    int key=g.book.warehouse*4+g.book.bench.symbol;
+    if(structure.variant!=key){
+        structure.begin();
+        dock_base();
+        fittings(g);
+        industry(g);
+        structure.end(key);
+    } else structure.draw(depth);
+    actors.begin();
+    geometry(g,cam,t,mask);
+    actors.end(0);
     EndShaderMode();
     EndMode3D();
     EndTextureMode();
@@ -102,8 +149,15 @@ void Painter::draw(const Voyage& g,Camera3D cam,float t,int mask) const {
     BeginMode3D(cam);
     DrawModel(ocean,{0,0,0},1.f,WHITE);
     BeginShaderMode(surfaces);
-    skyline(t,g.book.route==1&&g.book.stage==3);
-    geometry(g,cam,t,mask);
+    structure.draw(surfaces);
+    actors.draw(surfaces);
+    const int lit=g.book.route==1&&g.book.stage==3;
+    if(district.variant!=lit) {
+        district.begin();
+        skyline(t,lit,false);
+        district.end(lit);
+    } else district.draw(surfaces);
+    skyline(t,lit,true);
     EndShaderMode();
     EndMode3D();
     for(int i=4;i<=7;i++) {rlActiveTextureSlot(i);rlDisableTexture();}

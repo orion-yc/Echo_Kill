@@ -260,7 +260,7 @@ void worker(Vector3 p,float yaw,float walk,int seat,bool carrying,int gesture,fl
     rlPopMatrix();
 }
 
-void dock_model(const Power& grid) {
+void dock_base() {
     box(0,.32f,2.5f,14,1.64f,14,blackiron);
     box(14,.33f,2.5f,14,1.74f,14,blue);
     for(int i=0;i<20;i++) {
@@ -346,6 +346,8 @@ void dock_model(const Power& grid) {
         box(-.2f-.45f*i,2.64f+i*.65f,8.91f,.105f,.105f,.08f,bulb);
     }
     box(-2.91f,2.13f,3.5f,.24f,.71f,1.45f,blackiron);
+}
+void dock_model(const Power& grid) {
     for(int i=0;i<5;i++)
         box(-2.77f,2.3f,2.99f+i*.25f,.05f,.11f,.19f,
             grid.press>i*Power::pressTime/5.f?bulb:zinc);
