@@ -202,7 +202,7 @@ void fittings(const Voyage& w) {
         cable({2.79f,9.24f,7.14f},{8.12f,15,2.6f},1.65f);
     }
     // The rescue tender has a bent antenna, broken bulwarks and a listing engine housing.
-    cable({1.6f,8.74f,-45.8f},{-3.9f,2.27f,-40.2f},1.17f);
+    cable({1.6f,8.74f,-45.8f},{-3.79f,7.29f,-43.92f},.35f);
     cable({1.6f,8.74f,-45.8f},{3.9f,2.27f,-40.2f},.55f);
     for(float x:{-3.93f,3.93f}) {
         strut({x,.78f,-48.74f},{x,.78f,-39.03f},.26f,iron);

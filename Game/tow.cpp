@@ -51,7 +51,11 @@ bool tow_check(std::string& report) {
         if(w.landed!=trip+1||w.tow||w.grid.recovered!=(trip==1)||
            w.book.bench.salvage!=trip+1) return false;
     }
-    report="two full crossings, first half only, one machine, mark afloat";
+    report="third trip must not pick up an empty tow";
+    if(!sail(Act::Land)||!walk(-1.15f,-42.7f)||w.target(0)==Act::Cable)return false;
+    w.tick(0,{.special=true},.016f);
+    if(w.tow||!walk(0,-39.9f)||!sail(Act::Dock)||w.tow||w.book.bench.salvage!=2)return false;
+    report="two full crossings, one machine, mark afloat, third trip returns without phantom tow";
     return true;
 }
 }

@@ -60,6 +60,7 @@ foreach($file in 'boot.log','resume.log','recovery.log','audio.log','harbor.wav'
         'trip-01.png','trip-05.png','crew-front.png','crew-back.png','crew-stride.png','crew-step.png',
         'crew-tools.png','dock-before.png','dock-after.png','day-counter.png','storm-return.png',
         'blackout.png','inspection.png','rescue.png','battery-handoff.png','battery-parallel.png',
+        'wreck.png','rig-attached.png','rig-paused.png','rig-arrived.png','rig-winch.png',
         'ending-1.png','ending-2.png','ending-3.png','ending-4.png'){
     Evidence "Test/$file" "$test/$file"
 }

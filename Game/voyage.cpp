@@ -61,7 +61,8 @@ Act Voyage::target(int seat) const {
     if (p.zone==Zone::Yard && gap(p.pos,{3.65f,1.2f,-2.55f})<1.8f &&
         !grid.recovered&&!job.battery&&job.core==-1)
         return Act::Crane;
-    if (p.zone==Zone::Wreck && gap(p.pos,{-2,1.2f,-42.7f})<1.75f && !grid.secured && job.core==-1)
+    if (p.zone==Zone::Wreck && gap(p.pos,{-2,1.2f,-42.7f})<1.75f &&
+        !tow&&!grid.recovered&&!grid.secured&&job.core==-1)
         return Act::Cable;
     if(online!=1 && !book.rescued&&!book.worked&&p.zone==Zone::Wreck&&
        gap(p.pos,{2.75f,1.2f,-45.25f})<1.35f) return Act::Rescue;
@@ -79,7 +80,7 @@ std::string Voyage::action(int seat) const {
     if(target(seat)==Act::Rescue) return "救援求生员";
     if(target(seat)==Act::Desk) return "轮选委托";
     if(target(seat)==Act::Signal) return book.beacon?"关闭信号灯":"开启信号灯";
-    if(target(seat)==Act::Cable && (tow||landed)) return tow?"已上拖架":"请用绞盘";
+    if(target(seat)==Act::Cable&&landed) return "请用绞盘";
     if(target(seat)==Act::Pump) return book.pump?"水泵已修好":book.parts?"修泵用一废件":"缺少废件";
     if(target(seat)==Act::Crane && grid.feed==2) return "暂停吊机";
     if(target(seat)==Act::Press && grid.feed==1) return "暂停生产";

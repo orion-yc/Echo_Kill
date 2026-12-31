@@ -293,6 +293,9 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
         ok=tow_check(route);
         log<<"tow: "<<route<<std::endl;
         if(!ok) return 24;
+        ok=rigging_check(route);
+        log<<"rigging: "<<route<<std::endl;
+        if(!ok) return 124;
         ok=upgrade_check(route);
         log<<"upgrade: "<<route<<std::endl;
         if(!ok) return 25;
@@ -840,6 +843,26 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
         shot("workbench.png",{10.9f,7.65f,.25f},{13.5f,6.55f,4.6f});
         shot("shop.png",{14.6f,11.45f,.3f},{11.46f,10.29f,5.25f});
         shot("wreck.png",{5.8f,3.75f,-34.6f},{0,2.7f,-44});
+        {
+            auto saved=view;
+            view=Voyage{};
+            view.tick(0,{.start=true},.016f);
+            view.crew[1].zone=Zone::Wreck;view.crew[1].pos={-1.2f,1.2f,-42.7f};
+            view.tick(1,{.use=true},.016f);
+            shot("rig-attached.png",{.5f,3.6f,-39.65f},{-2.9f,2.39f,-42.7f},0,true);
+            view.crew[0].pos={2.6f,1.2f,-2.6f};
+            view.tick(0,{.use=true},.016f);view.advance(31);
+            view.tick(0,{.use=true},.016f);
+            shot("rig-paused.png",{4.7f,6.22f,-18.f},{-.9f,4.66f,-22.85f},0,true);
+            view.tick(0,{.use=true},.016f);view.advance(21);
+            shot("rig-arrived.png",{-3.8f,3.6f,-8.9f},{1.1f,4.02f,-3.f},1,true);
+            view=Voyage{};
+            view.crew[1].zone=Zone::Wreck;view.crew[1].pos={-1.2f,1.2f,-42.7f};
+            view.tick(1,{.special=true},.016f);
+            view.boat={0,.62f,-19.f};view.course=PI;
+            shot("rig-winch.png",{6.2f,3.62f,-24.83f},{0,1.4f,-21.7f});
+            view=saved;
+        }
         shot("old-city.png",{-13.5f,4,-25},{-18,2,-36});
         shot("market.png",{14.8f,3.72f,-26},{19,2,-34.5f});
         shot("machine.png",{-.18f,2.87f,1.11f},{-3.26f,2.34f,3.22f});

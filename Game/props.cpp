@@ -402,17 +402,10 @@ void dock_model(const Voyage& world) {
     }
     box(2.9f,6,-3,5.2f,.32f,.5f,orange);
     pipe({4.28f,4.25f,-3},{1.52f,6,-3},.145f,paint);
-    float height=4.f+grid.crane/Power::craneTime;
-    for (float x:{1.f,1.2f}) pipe({x,6,-3},{x,height+.19f,-3},.027f,blackiron);
-    box(1.1f,height,-3,.46f,.41f,.29f,paint);
     box(3.48f,2.49f,-2.89f,.28f,.59f,.7f,blackiron);
     const bool battery=world.job.battery&&!world.job.ended;
     box(3.32f,2.5f,-2.89f,.08f,.19f,.44f,grid.crane_running(battery)?
         (battery?Color{126,235,255,255}:bulb):orange);
-    if(grid.recovered) {
-        box(1.1f,3.96f,-3,1.5f,1.4f,1.45f,orange);
-        pipe({1.1f,4.5f,-3},{1.1f,height,-3},.04f,blackiron);
-    }
     for (float x:{-2.1f,2.1f}) {
         pipe({x,1.2f,-3.67f},{x,2,-3.67f},.064f,blackiron);
         pipe({x,2,-3.67f},{x,2.24f,-3.67f},.11f,bulb);
@@ -432,7 +425,7 @@ void lift_model(const Lift& l) {
     box(9.7f,l.y+1.12f,-4.33f,2.92f,.1f,.08f,paint);
 }
 
-void wreck_model(const Power& grid) {
+void wreck_model() {
     box(0,.25f,-44,8,1.84f,10,orange);
     box(0,1.17f,-44,8,.06f,10,zinc);
     for (float x:{-3.88f,3.88f}) {
@@ -444,11 +437,5 @@ void wreck_model(const Power& grid) {
     for(int i=-3;i<=3;i++) box(i,3.51f,-45.98f,.8f,.91f,.16f,i==-2?bulb:blackiron);
     pipe({1.6f,1,-45.8f},{1.6f,8.9f,-45.8f},.12f,orange);
     box(1.6f,8.95f,-45.8f,.25f,.44f,.25f,bulb);
-    if(grid.recovered) return;
-    if(grid.secured) {
-        for(float z:{-41.7f,-43.7f}) pipe({-2.9f,3,z},{-2.9f,6,-42.7f},.043f,paint);
-    }
-    box(-2.9f,2.1f,-42.7f,1.8f,1.8f,2.6f,orange);
-    for (int i=0;i<8;i++) box(-2.9f,2.1f,-43.9f+i*.33f,1.85f,1.82f,.088f,blackiron);
 }
 }
