@@ -27,6 +27,8 @@ const char* buyer_name(int id);
 const char* site_name(int id);
 const char* handoff_name(int id);
 int next_record(const Ledger& b,int day,int direction);
+int chart_record(const Ledger& b,bool fromLedger);
+int paired_record(const Ledger& b,int selected);
 void map_ui(Font ui,const Ledger& b,int selected,bool host=true,bool paused=false);
 bool trace_check(std::string& report);
 }

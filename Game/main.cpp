@@ -373,7 +373,9 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
     const int sequence[]={0,KEY_F9,KEY_RIGHT,KEY_RIGHT,KEY_DOWN,KEY_LEFT,KEY_TAB,
         KEY_DOWN,KEY_DOWN,KEY_DOWN,KEY_DOWN,KEY_DOWN,KEY_ENTER,KEY_H,KEY_F10,0,
         KEY_ENTER,KEY_B,KEY_THREE,KEY_B,KEY_R,KEY_F,KEY_B,KEY_B,KEY_ENTER,KEY_M,KEY_ESCAPE,KEY_N,KEY_TAB,KEY_ENTER,KEY_ESCAPE,
-        KEY_TAB,KEY_B,KEY_ESCAPE,KEY_F9,KEY_TAB,0};
+        KEY_TAB,KEY_ENTER,KEY_N,KEY_ENTER,KEY_N,KEY_M,KEY_I,KEY_T,KEY_ESCAPE,
+        KEY_ENTER,KEY_M,KEY_TAB,KEY_TAB,KEY_ESCAPE,KEY_B,KEY_M,KEY_ESCAPE,KEY_ESCAPE,
+        KEY_C,KEY_M,KEY_TAB,KEY_ESCAPE,KEY_ESCAPE,KEY_ESCAPE,KEY_F9,KEY_TAB,0};
     const int saveSequence[]={0,KEY_C,KEY_THREE,KEY_ENTER,0,KEY_E,KEY_ESCAPE,KEY_F8,KEY_C,0};
     const int refusal[]={0,KEY_ENTER,KEY_B,KEY_THREE,KEY_B,KEY_ESCAPE,KEY_G,0,KEY_J,
         KEY_ENTER,0,KEY_ENTER,KEY_B,KEY_ENTER,0};
@@ -461,7 +463,7 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
             painter.draw(world,{{-9,5,-13},{4,2,0},{0,1,0},52,CAMERA_PERSPECTIVE},t,net.present);
             begin_ui();
             options.draw(ui);
-            if(interfaceTest&&step==71) captured=capture(data,"keys.png");
+            if(interfaceTest&&step==113) captured=capture(data,"keys.png");
             EndMode2D();
             EndDrawing();
             poll=false;
@@ -573,8 +575,7 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
         };
         if(!menu && !smoke && !market&&!routes&&!world.job.live && tapped(prefs.keys[Chart])) {
             chart=!chart;
-            batch=history&&trace(world.book,historyDay).code?historyDay:returned_on(world.book,world.book.day);
-            if(!batch) batch=next_record(world.book,0,-1);
+            batch=history&&trace(world.book,historyDay).code?historyDay:chart_record(world.book,ledger);
         }
         if(menu || world.job.ended) chart=false;
         if(world.job.live || world.job.ended || world.book.route) ledger=false;
@@ -591,6 +592,10 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
         } else if(chart) {
             if(tapped(KEY_LEFT)) batch=next_record(world.book,batch,-1);
             if(tapped(KEY_RIGHT)) batch=next_record(world.book,batch,1);
+            if(tapped(KEY_TAB)) {
+                int linked=paired_record(world.book,batch);
+                if(linked)batch=linked;
+            }
             if(!viewed && !world.council.paused(net.present) && batch && batch==returned_on(world.book,world.book.day)) {
                 if(tapped(KEY_I)) world.book.inquire(Inquiry::Investigate);
                 if(tapped(KEY_V)) world.book.inquire(Inquiry::Repay);
@@ -885,6 +890,22 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
             if(step==59&&(!history||!chart||batch!=1||trace(world.book,batch).code!=70013))return 115;
             if(!capture(data,TextFormat("ui-%d.png",step/2)))return 116;
         }
+        if(interfaceTest&&step%2&&step>=73) {
+            // Same night, two receipts: an old yard consignment was found
+            // and a new patrol shipment was sold. Exercise both UI entry points.
+            int keyIndex=step/2;
+            const char* name=keyIndex==36?"returned":keyIndex==41?"sold":keyIndex==42?"backlink":
+                keyIndex==43?"forward":keyIndex==46?"counter":keyIndex==50?"resume":keyIndex==51?"review":nullptr;
+            if(name) {
+                auto shown=trace(world.book,batch);
+                int expected=keyIndex==41||keyIndex==43||keyIndex==50?70041:70013;
+                log<<"D4 "<<name<<" shown="<<shown.code<<" expected="<<expected
+                   <<" chart="<<chart<<" settled="<<world.book.settled<<std::endl;
+                if(!capture(data,TextFormat("%s.png",name))||!chart||world.book.day!=4||
+                   shown.code!=expected||world.book.settled!=(keyIndex!=36)||
+                   (keyIndex>36&&world.book.inquiries[0]!=Inquiry::Negotiate))return 151;
+            }
+        }
         if (smoke && frame>=8)
             captured &= capture(data,world.book.stage==3?TextFormat("ending-%d.png",frame-15):
                                 TextFormat("trip-%02d.png",frame-8));
@@ -924,9 +945,9 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
     if(interfaceTest) {
         Preferences stored;
         if(!captured||!stored.load(data)||stored.keys[Use]!=KEY_H||stored.quality!=0||
-           GetScreenWidth()!=1920||GetScreenHeight()!=1080||world.book.day!=2||
-           world.book.cash!=16||world.book.receipts[0].buyer!=2||!menu||!options.keyboard) return 105;
-        log<<"1080p low, E -> H, trial delay 4 -> restored 8 and vote, D1 shipyard sold, D2 cash=16, history -> 70013, settings reopened PASS"<<std::endl;
+           GetScreenWidth()!=1920||GetScreenHeight()!=1080||world.book.day!=4||
+           world.book.receipts[0].cash!=16||world.book.receipts[0].buyer!=2||!menu||!options.keyboard) return 105;
+        log<<"1080p low, E -> H, trial delay 4 -> restored 8 and vote, D1 shipyard sold, D2 cash=16, history -> 70013, D4 sale -> 70041, return -> 70013, settings reopened PASS"<<std::endl;
     }
     if(smoke) {
         Voyage view;

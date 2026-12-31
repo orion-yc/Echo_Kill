@@ -137,6 +137,17 @@ int next_record(const Ledger& b,int day,int direction){
     }
     return 0;
 }
+int chart_record(const Ledger& b,bool fromLedger) {
+    if(fromLedger&&b.settled&&trace(b,b.day).code)return b.day;
+    if(int origin=returned_on(b,b.day))return origin;
+    return next_record(b,0,-1);
+}
+int paired_record(const Ledger& b,int selected) {
+    if(!b.settled||!trace(b,b.day).code)return 0;
+    int old=returned_on(b,b.day);
+    if(!old)return 0;
+    return selected==old?b.day:selected==b.day?old:0;
+}
 void map_ui(Font ui,const Ledger& b,int selected,bool host,bool paused){
     const Color gold{249,175,81,255},paper{224,209,172,255},ink{39,45,43,255};
     const Color teal{115,220,201,255},red{255,147,125,255},muted{161,189,192,255};
@@ -148,6 +159,11 @@ void map_ui(Font ui,const Ledger& b,int selected,bool host,bool paused){
     mark("七号泊位    /    货流港图",103,78,28,gold);
     mark(prefs.hint("左右键  翻看批次       M  合上港图").c_str(),786,84,17,RAYWHITE);
     auto s=trace(b,selected);
+    if(int other=paired_record(b,selected)) {
+        auto link=trace(b,other);
+        mark(TextFormat("TAB    %s %05d    /    %s",other==b.day?"本日交货":"回流旧箱",
+            link.code,buyer_name(link.buyer)),104,624,18,gold);
+    }
     auto now=trade_effects(b);
     for(int x=102;x<=790;x+=38) DrawLine(x,143,x,449,{37,64,71,255});
     for(int y=143;y<=449;y+=38) DrawLine(102,y,790,y,{37,64,71,255});
@@ -259,8 +275,11 @@ bool return_check(std::string& report) {
         }
         if(returned_on(b,4)!=first||trace(b,first).recovery!=(first?source+1:0)) return false;
         for(int d=first+1;d<=3;d++) if(trace(b,d).recovery) return false;
+        // A missed order must not replace a real return with an empty slip.
+        if(!b.assign(1,Work::Shop)||!b.work()||b.ship(0)||!b.settle()||
+           chart_record(b,true)!=first||paired_record(b,first))return false;
     }
-    report="D4: 3 origins x 3 dates and no-sale routes passed";
+    report="D4: 3 origins x 3 dates and no-sale routes passed; no phantom slip on shortage";
     return true;
 }
 bool bonus_check(std::string& report) {

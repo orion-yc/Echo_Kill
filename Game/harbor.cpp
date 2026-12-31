@@ -2,6 +2,7 @@
 #include "raymath.h"
 #include "rlgl.h"
 #include "trace.hpp"
+#include "settings.hpp"
 #include <cmath>
 #include <stdexcept>
 
@@ -194,16 +195,18 @@ void Painter::draw(const Voyage& g,Camera3D cam,float t,int mask,float endTime) 
             DrawRectangle(int(point.x)-8,int(point.y)-2,16,4,RAYWHITE);
         }
     }
-    int last=returned_on(g.book,g.book.day);
-    if(!last) last=next_record(g.book,0,-1);
+    int last=chart_record(g.book,false);
     if(last && cam.position.z>0 && cam.position.z<6.48f &&
        cam.target.z>cam.position.z && fabsf(cam.position.x)<3.5f) {
         auto shown=trace(g.book,last);
         Vector2 marker=GetWorldToScreen({-.2f-.45f*shown.buyer,2.64f+shown.buyer*.65f,8.91f},cam);
         DrawRing(marker,11,14,0,360,28,ORANGE);
         auto tag=GetWorldToScreen({-1.1f,2.48f,5.92f},cam);
-        DrawRectangle(int(tag.x)-67,int(tag.y)-17,134,34,{230,212,172,255});
-        DrawText(TextFormat("M   # %05d",shown.code),int(tag.x)-55,int(tag.y)-10,20,{37,37,31,255});
+        auto key=prefs.keys[Chart]==KEY_SPACE?"SPACE":prefs.key(Chart);
+        auto text=TextFormat("%s   # %05d",key.c_str(),shown.code);
+        int width=MeasureText(text,20);
+        DrawRectangle(int(tag.x)-width/2-12,int(tag.y)-17,width+24,34,{230,212,172,255});
+        DrawText(text,int(tag.x)-width/2,int(tag.y)-10,20,{37,37,31,255});
     }
     for(int i=0;i<4;++i) if(mask&(1<<i)) {
         const auto& p=g.crew[i];

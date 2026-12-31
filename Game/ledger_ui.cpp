@@ -98,8 +98,10 @@ void ledger_ui(Font ui,const Voyage& g,int selected,bool host) {
     if(b.settled) {
         write(TextFormat("收工    租金 -7    浪潮 -%d    %s",b.swell(),
             b.inspected?"临检：扣 12 币、堤防 -1、风声归零":"未触发临检"),116,470,20,ivory);
-        write(b.ordered>=0?TextFormat("已交付：%s   +%d 币    批号 %05d   M 查看货流",
-              buyers[b.ordered],b.receipts[b.day-1].paid,trace(b,b.day).code):
+        write(b.ordered>=0?TextFormat("已交付：%s   +%d 币    批号 %05d   M 查看本单%s",
+              buyers[b.ordered],b.receipts[b.day-1].paid,trace(b,b.day).code,
+              old.code?TextFormat("    港图内 TAB 对照旧箱 %05d",old.code):""):
+              old.code?TextFormat("今日缺货，库存及门市收入已保留    M 查看旧箱 %05d",old.code):
               "今日缺货，库存及门市收入已保留",116,517,19,muted);
         write(TextFormat("夜末余款 %d 币    堤防 %d    风声 %d",b.cash,b.wall,b.heat),116,557,19,ivory);
         const char* loss[]={"","现金不足，作坊破产","堤防失守","余款不足 60 币，未能续租","未满足拔锚条件，按 K 查原因"};

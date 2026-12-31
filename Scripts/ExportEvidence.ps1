@@ -63,6 +63,11 @@ if($SourceCheck){
     }
 }
 $test="$stage/UserData/Test"
+if($log.Contains('D4 sale -> 70041, return -> 70013')){
+    foreach($name in 'returned','sold','backlink','forward','counter','resume','review'){
+        Evidence "Test/Interface/$name.png" "$test/Interface/$name.png"
+    }
+}
 if($log.Contains('BEGIN TestRelayRecovery')){
     if(!$log.Contains('PASS TestRelayRecovery') -or !$log.Contains('resumed and sold to buyer 2')){
         throw 'Missing relay recovery or refusal evidence'
