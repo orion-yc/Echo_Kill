@@ -119,6 +119,7 @@ void contract_ui(Font ui,const Voyage& w,int me) {
         text(TextFormat("%s   /   %s%s",j.extended?"已退订金":"正常期限",j.battery?"堤灯熄灭":"堤灯保留",
             w.book.rescued?"   /   已救援":""),
             368,425,18,RAYWHITE);
+        if(j.remaining>0)text(TextFormat("全员同意    提前 %.1f 秒交付",j.remaining),368,459,18,gold);
         text(j.campaign?(me==0?"R  确认结果，继续第八天":"等待房主确认结果"):
            me==0?"R  回到试航前的作坊      ESC  菜单":"等待房主返回作坊      ESC  菜单",368,503,18,RAYWHITE);
         return;
@@ -133,7 +134,8 @@ void contract_ui(Font ui,const Voyage& w,int me) {
     }
     DrawRectangle(521,26,238,46,panel);
     text(TextFormat("余时  %03d   /   退潮",int(ceilf(j.remaining))),541,37,21,gold);
-    if(j.campaign) text(j.reserved?"已用储备交货":j.extended?"已退订金，延期 18 秒":"柜台 T 交两箱储备",48,137,18,gold);
+    if(j.campaign) text(j.reserved?"已用储备交货":w.grid.goods>=2?"订单已备齐":
+        j.extended?"已退订金，延期 18 秒":"柜台 T 交两箱储备",48,137,18,gold);
     else text(!me?"练习中    B  退出试航，回到原进度":"练习中    房主可结束试航",48,137,18,gold);
     if(w.rescue_open()||w.book.rescued){
         DrawRectangle(34,174,407,74,panel);
@@ -145,6 +147,15 @@ void contract_ui(Font ui,const Voyage& w,int me) {
         DrawRectangle(34,174,407,74,panel);
         text("救援航线已关闭    右舷没有委托",48,184,17,gold);
         text("下次旧箱回流时，可凭证谈判重开航线",48,216,16,RAYWHITE);
+    }
+    if(w.can_finish()){
+        const bool voted=(j.finishVotes&(1u<<me))!=0;
+        DrawRectangle(34,262,407,77,panel);
+        text(TextFormat("货物与%s已到位    %d / %d 同意",w.grid.recovered?"整机":"控制芯",
+            std::popcount(j.finishVotes&w.online),std::popcount(w.online)),48,272,17,gold);
+        text(voted?"F5  撤回同意    等待期间仍可行动":
+            w.rescue_open()?"F5  同意提前交付    仍有求救信号":"F5  同意提前交付    全员同意后结算",
+            48,304,16,RAYWHITE);
     }
     auto extra=w.alternative(me);
     static const char* names[]={"","退订金 4 币，延期 18 秒","启用备用电池，堤防 -2",
@@ -498,6 +509,8 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
         auto update=[&](Controls cmd){
             if(cmd.start&&!viewed&&world.can_begin())beforeTrial=world;
             if(!menu&&!ledger&&!chart&&!market&&!routes&&!world.job.phase&&!world.job.ended) {
+                if(world.can_finish()&&tapped(KEY_F5))
+                    cmd.finish=(world.job.finishVotes&myBit)?0:1;
                 cmd.barter=tapped(KEY_T);
                 if(tapped(KEY_X)) cmd.machine=4;
                 if(tapped(KEY_ONE)) cmd.machine=5;
@@ -999,6 +1012,18 @@ int run(bool smoke,bool interfaceTest=false,Passage* passage=nullptr,Performance
         if(view.outage()||view.grid.crane!=19||view.grid.press!=17)return 123;
         view.crew[0].pos={2.6f,1.2f,-2.6f};
         shot("battery-parallel.png",{1.1f,3.27f,-.61f},{3.54f,2.36f,-2.6f},3,true);
+        view.advance(34);
+        view.tick(0,{.finish=1},.016f);
+        for(int step=0;step<2;++step){
+            if(step==1){view.tick(1,{.finish=1},.016f);view.advance(.016f);}
+            if(view.job.ended!=bool(step)||view.job.remaining<32)return 130;
+            BeginDrawing();
+            painter.draw(view,follow(view,1,.75f,.36f),7.f,3);
+            power_status(ui,view);
+            contract_ui(ui,view,1);
+            captured &= capture(data,step?"rush-early.png":"rush-vote.png");
+            EndDrawing();
+        }
         view=Voyage{};
         view.shiftSeconds=224;view.book.day=7;
         view.crew[0].pos={13.5f,5.2f,3.01f};

@@ -16,7 +16,7 @@ void VoyageJournal::open(const std::filesystem::path& root,int replayWeek){
     if(!file)return;
     file<<"event,day,seat,mode,present,active_s,day_s,practice_s,buyer,paid,cash,parts,common,refined,"
           "wall,heat,helm,owner,boat_x,boat_z,press_s,crane_s,feed,battery,secured,recovered,task_cash,"
-          "task_wall,rescued,ready,vote,queued,ending,stage,trial,held,stock_reserved,core_owner\n";
+          "task_wall,rescued,ready,vote,queued,ending,stage,trial,held,stock_reserved,core_owner,finish_votes,remaining_s\n";
     file<<std::fixed<<std::setprecision(3);
 }
 void VoyageJournal::clock(double now){
@@ -42,11 +42,13 @@ void VoyageJournal::row(const char* event,const Voyage& w){
         <<','<<p.press<<','<<p.crane<<','<<p.feed<<','<<j.battery<<','<<p.secured<<','<<p.recovered
         <<','<<(task?j.cash:b.cash)<<','<<(task?j.wall:b.wall)<<','<<b.rescued<<','<<w.council.ready
         <<','<<w.council.votes[seat]<<','<<b.bench.queued<<','<<b.route<<','<<b.stage
-        <<','<<(task&&!j.campaign)<<','<<w.held<<','<<j.reserved<<','<<j.core+1<<std::endl;
+        <<','<<(task&&!j.campaign)<<','<<w.held<<','<<j.reserved<<','<<j.core+1
+        <<','<<j.finishVotes<<','<<(task?j.remaining:0.f)<<std::endl;
 }
 void VoyageJournal::reset(){
     started=counting=interrupted=extended=reserved=battery=rescue=cable=false;
     day=phase=stage=0;
+    finishVotes=0;
     helm=owner=core=-1;
     dayTime=practiceTime=elapsed=0;
 }
@@ -88,7 +90,9 @@ void VoyageJournal::sample(double now,const Voyage& w,const Session& net,bool pl
         if(j.extended&&!extended)row("delay",w);
         if(j.reserved&&!reserved)row("reserve",w);
         if(j.core!=core)row("core",w);
+        if(j.finishVotes!=finishVotes)row("finish_vote",w);
     }
+    finishVotes=j.finishVotes;
     if(w.helm!=helm||w.owner!=owner)row("cargo",w);
     helm=w.helm;owner=w.owner;core=j.core;extended=j.extended;reserved=j.reserved;
     if(w.book.rescued&&!rescue)row("rescue",w);

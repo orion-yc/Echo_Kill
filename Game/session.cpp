@@ -20,7 +20,7 @@ namespace ek {
 namespace {
 using Bytes=std::vector<unsigned char>;
 using Clock=std::chrono::steady_clock;
-constexpr unsigned signature=0x404b4545;
+constexpr unsigned signature=0x414b4545;
 constexpr unsigned saveVersion=12;
 constexpr unsigned limit=65536;
 
@@ -50,7 +50,8 @@ struct Packet {
     void controls(Controls& c) {
         fields(c.forward,c.side,c.yaw,c.use,c.run,c.drop,c.ping,c.special,c.start,c.duty,c.day);
         if(c.duty<-1||c.duty>3) throw std::runtime_error("duty");
-        fields(c.ballot,c.ready,c.pause,c.barter,c.machine);
+        fields(c.ballot,c.ready,c.pause,c.barter,c.machine,c.finish);
+        if(c.finish < -1||c.finish>1)throw std::runtime_error("finish vote");
         if(c.machine<0||c.machine>32) throw std::runtime_error("machine");
         if(c.ballot<-1||c.ballot>2||c.ready<-1||c.ready>1||c.pause<-1||c.pause>1)
             throw std::runtime_error("invalid ballot");
@@ -69,7 +70,8 @@ struct Packet {
         fields(grid.feed,grid.scrap,grid.goods,grid.press,grid.crane,grid.paid,grid.secured,grid.recovered);
         auto& j=g.job;
         fields(j.live,j.ended,j.extended,j.battery,j.order,j.cash,j.wall,j.core,j.remaining);
-        fields(j.phase,j.plan,j.campaign,j.reserved);
+        fields(j.phase,j.plan,j.campaign,j.reserved,j.finishVotes);
+        if(j.finishVotes>15)throw std::runtime_error("finish seats");
         if(j.phase<0||j.phase>3) throw std::runtime_error("contract");
         if(reading) g.book.weekStart.reset();
         ledger(g.book);
@@ -194,7 +196,7 @@ static unsigned command_phase(const Voyage& w) {
 }
 static bool discrete(const Controls& c) {
     return c.use||c.drop||c.ping||c.special||c.duty>=0||c.ballot>=0||
-        c.ready>=0||c.pause>=0||c.barter||c.machine;
+        c.ready>=0||c.pause>=0||c.barter||c.machine||c.finish>=0;
 }
 struct Link {
     SOCKET s=INVALID_SOCKET;
@@ -700,7 +702,7 @@ void Session::poll(Voyage& world) {
 void Session::step(Voyage& world,Controls local,float dt) {
     auto& c=world.council;
     if(mode!=Client && world.online!=present) {
-        c.ready=0; c.pause=0;
+        c.ready=0; c.pause=0; world.job.finishVotes=0;
         if(!world.book.worked) world.book.assignedBuyer=c.winner(present);
     }
     world.online=present;

@@ -152,11 +152,13 @@ int Passage::input(const Voyage& g,const Session& net,bool menu,bool entering,bo
             if(!doneAt){
                 doneAt=now;
                 log<<"D8 delay="<<g.job.extended<<" press="<<g.grid.press<<" crane="<<g.grid.crane
-                   <<" sea="<<atSea<<" recovered="<<g.grid.recovered<<std::endl;
+                   <<" sea="<<atSea<<" recovered="<<g.grid.recovered
+                   <<" votes="<<g.job.finishVotes<<" remaining="<<g.job.remaining<<std::endl;
             }
             return key(host&&now-doneAt>.9?KEY_R:0);
         }
         if(solo) return key(KEY_ONE);
+        if(g.can_finish())return key((g.job.finishVotes&(1u<<seat))?0:KEY_F5);
         if(g.job.extended&&g.job.remaining<=nextReport) {
             log<<"rush t="<<g.job.remaining<<" pilot="<<g.helm<<" secured="<<g.grid.secured
                <<" feed="<<g.grid.feed<<" press="<<g.grid.press<<" crane="<<g.grid.crane<<std::endl;

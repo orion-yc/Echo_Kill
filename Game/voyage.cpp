@@ -114,6 +114,10 @@ void Voyage::tick(int seat,Controls pad,float dt) {
     p.markTime=std::max(0.f,p.markTime-dt);
     if(job.ended) return;
     if(book.stage==3) return;
+    if(pad.finish>=0&&can_finish()&&(online&(1u<<seat))){
+        if(pad.finish)job.finishVotes|=1u<<seat;
+        else job.finishVotes&=~(1u<<seat);
+    }
     if((pad.use||pad.special)&&final_action(seat,pad.special)) return;
     if(lift.riders&(1u<<seat)) return;
     if(pad.start && seat==0 && can_begin()) {

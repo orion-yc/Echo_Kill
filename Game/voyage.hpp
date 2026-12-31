@@ -30,6 +30,7 @@ struct Power {
 };
 struct Contract {
     bool campaign=false,reserved=false;
+    unsigned finishVotes=0;
     int phase=0,plan=0;
     bool live=false, ended=false, extended=false, battery=false, order=false;
     int cash=8, wall=5, core=-1;
@@ -84,6 +85,7 @@ struct Controls {
     int ballot=-1,ready=-1,pause=-1;
     bool barter=false;
     int machine=0;
+    int finish=-1;
 };
 struct Council {
     std::array<int,4> votes{0,0,0,0};
@@ -134,6 +136,7 @@ struct Voyage {
     bool rescue_open() const;
     Act target(int seat) const;
     bool can_begin() const;
+    bool can_finish() const;
     Secondary alternative(int seat) const;
     void extra(int seat);
     void advance(float dt);

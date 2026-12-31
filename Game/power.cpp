@@ -8,13 +8,18 @@ bool Voyage::can_begin() const {
     return book.day==1&&!book.worked&&!job.live&&!job.ended&&!grid.paid&&!grid.secured&&!grid.feed&&
         !delivered && owner==-1 && std::hypot(p.x,p.z-6)<2.1f;
 }
+bool Voyage::can_finish() const {
+    return job.live&&!job.phase&&!held&&(job.reserved||grid.goods>=2)&&
+           (grid.recovered||job.core==-2);
+}
 
 Secondary Voyage::alternative(int seat) const {
     if(!job.live) return Secondary::None;
     const auto& p=crew[seat];
     if (p.zone==Zone::Yard && std::hypot(p.pos.x,p.pos.z-6)<2.1f) {
         if(job.core==seat) return Secondary::Store;
-        if(!job.extended&&!job.reserved) return Secondary::Delay;
+        if(!job.extended&&!job.reserved&&!(grid.goods>=2&&(grid.recovered||job.core==-2)))
+            return Secondary::Delay;
     }
     if (p.zone==Zone::Yard && std::hypot(p.pos.x-3,p.pos.z-3.5f)<1.8f &&
         !job.battery && job.core==-1 && !grid.recovered) return Secondary::Battery;
@@ -63,7 +68,7 @@ void Voyage::advance(float dt) {
         return;
     }
     job.remaining=std::max(0.f,job.remaining-dt);
-    if(job.remaining>0) return;
+    if(job.remaining>0&&!(can_finish()&&online&&(job.finishVotes&online)==online))return;
     job.live=false; job.ended=true; job.order=grid.goods>=2||job.reserved;
     if(job.order) {
         if(!job.reserved) grid.goods-=2;
@@ -162,6 +167,30 @@ bool contract_check(std::string& result) {
     if(!ready.job.live||ready.council.ready||ready.grid.feed!=1){
         result="trial locked by previous ready votes";return false;
     }
+    result="early filing, core must reach the desk, retained seats and daily stock";
+    ready.job.campaign=true;
+    ready.book.locker=2;
+    ready.crew[1].zone=Zone::Wreck;
+    ready.crew[1].pos={-1,1.2f,-42.7f};
+    ready.tick(1,{.special=true},.016f);
+    ready.advance(48);
+    if(ready.job.core!=1||ready.can_finish()||ready.release_stock()||ready.book.locker!=2)return false;
+    ready.crew[1].zone=Zone::Yard;
+    ready.crew[1].pos={0,1.2f,5};
+    ready.tick(1,{.special=true},.016f);
+    if(!ready.can_finish()||ready.job.core!=-2)return false;
+    ready.online=1;ready.held=2;
+    ready.tick(0,{.finish=1},.016f);ready.advance(1);
+    if(ready.job.finishVotes||!ready.job.live)return false;
+    ready.online=3;ready.held=0;
+    ready.tick(0,{.finish=1},.016f);
+    auto timed=ready;
+    timed.advance(43);
+    ready.tick(1,{.finish=1},.016f);ready.advance(.02f);
+    if(!ready.job.ended||ready.job.remaining<40||timed.job.remaining!=0||
+       ready.job.cash!=timed.job.cash||ready.job.wall!=timed.job.wall)return false;
+    ready.file_result();ready.file_result();
+    if(ready.book.mother!=2||ready.book.cash!=17||ready.book.locker!=2||ready.job.finishVotes)return false;
     for(int path=0;path<5;path++) {
         result="route "+std::to_string(path);
         Voyage w;

@@ -237,6 +237,35 @@ int invite_test(int port){
            v.grid.press<.3f||v.grid.crane<.3f||v.outage())return 108;
     }
     report<<"P4 battery, P2 resume; P1 crane cannot steal mains, all peers advancing, wall=3 PASS"<<std::endl;
+    host.step(world,{.finish=1},.02f);
+    if(world.job.finishVotes||world.can_finish())return 131;
+    world.advance(52);
+    pump(8);
+    if(!world.can_finish()||!world.rescue_open())return 132;
+    host.step(world,{.finish=1},.02f);
+    for(int i:{0,1})clients[i].step(replicas[i],{.finish=1},.04f);
+    pump(8);
+    if(world.job.finishVotes!=7||world.job.ended||world.council.ready)return 133;
+    clients[0].step(replicas[0],{.finish=0},.04f);
+    clients[2].step(replicas[2],{.finish=1},.04f);
+    pump(8);
+    if(world.job.finishVotes!=13||world.job.ended)return 134;
+    // P3 can still rescue while waiting for P2. Voting is not a ready lock.
+    world.crew[2].pos={2.75f,1.2f,-44.5f};
+    pump(8);
+    clients[1].step(replicas[1],{.use=true},.04f);
+    pump(8);
+    if(!world.book.rescued||world.job.cash!=11||world.job.wall!=4)return 135;
+    for(int k=0;k<2;++k)clients[0].step(replicas[0],{.finish=1},.04f);
+    pump(10);
+    if(!world.job.ended||!world.job.order||world.job.remaining<30||world.job.cash!=20||
+       world.job.wall!=6||world.grid.goods||world.council.ready)return 136;
+    for(int i=0;i<3;++i){
+        const auto& j=replicas[i].job;
+        if(!j.ended||j.finishVotes!=15||j.cash!=20||j.wall!=6||j.remaining!=world.job.remaining)return 137;
+    }
+    report<<"early delivery: withdrawal, rescue, unanimous 4/4, cash=20 wall=6 remaining="
+          <<world.job.remaining<<" PASS"<<std::endl;
     host.leave();
     for(int i=0;i<40 && clients[0].mode==Session::Client;i++){
         clients[0].poll(replicas[0]);

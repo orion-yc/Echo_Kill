@@ -63,6 +63,11 @@ if($SourceCheck){
     }
 }
 $test="$stage/UserData/Test"
+if($log.Contains('early delivery: withdrawal, rescue, unanimous 4/4')){
+    foreach($name in 'rush-vote.png','rush-early.png'){
+        Evidence "Test/$name" "$test/$name"
+    }
+}
 if($log.Contains('D4 closed rescue lane')){
     foreach($name in 'lane-open.png','lane-closed.png'){
         Evidence "Test/$name" "$test/$name"

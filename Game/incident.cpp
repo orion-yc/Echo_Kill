@@ -14,7 +14,7 @@ void Voyage::second_week(){
     book.beacon=false;
 }
 bool Voyage::release_stock(){
-    if(!job.live||job.extended||job.reserved) return false;
+    if(!job.live||job.extended||job.reserved||grid.goods>=2) return false;
     if(book.locker>=2) book.locker-=2;
     else if(book.common>=2) book.common-=2;
     else return false;

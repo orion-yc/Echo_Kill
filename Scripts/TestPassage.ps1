@@ -49,6 +49,13 @@ foreach($week in $FromWeek..3){
         if(@($seat).Count -ne 1 -or $seat[0] -notmatch '^ready seat=(\d) '){ throw "Missing seat for client $i" }
         $seats+=[int]$Matches[1]
         $diary=Import-Csv -LiteralPath "$base/$i/Voyages/week-$week.csv"
+        if($week -eq 2 -and $Players -gt 1){
+            $end=@($diary | Where-Object event -eq 'rush_end')
+            if($end.Count -ne 1 -or [int]$end[0].finish_votes -ne ((1 -shl $Players)-1) -or
+               [double]$end[0].remaining_s -le 0 -or $end[0].recovered -ne '1'){
+                throw "Missing unanimous early delivery: player $i"
+            }
+        }
         $nights=@($diary | Where-Object event -eq 'close')
         if($nights.Count -ne 7){throw "Missing in-game receipts at $i week $week"}
         for($night=0;$night -lt 7;$night++){
